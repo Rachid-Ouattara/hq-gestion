@@ -99,11 +99,66 @@ async function alertDettesEcheanceProche(client) {
   }
 }
 
+/** Budgets actifs dont le réalisé a dépassé le prévu — rappel quotidien tant
+ * que le budget reste actif et dépassé (même logique de non-duplication par
+ * WHERE que les créances/dettes en retard : rien à suivre, la condition sur
+ * montant_realise >= montant_prevu suffit). */
+async function alertBudgetsDepasses(client) {
+  const { rows } = await client.query(
+    `SELECT b.id, b.numero, b.libelle, b.montant_prevu, COALESCE(SUM(d.montant), 0) AS montant_realise
+       FROM finance_budgets b
+       LEFT JOIN finance_depenses d ON d.budget_id = b.id
+      WHERE b.statut = 'actif' AND b.montant_prevu > 0
+      GROUP BY b.id
+     HAVING COALESCE(SUM(d.montant), 0) >= b.montant_prevu`
+  );
+  for (const b of rows) {
+    await notifyRole(client, {
+      roleCode: 'direction',
+      titre: 'Budget dépassé',
+      message: `Le budget ${b.numero} (${b.libelle}) a dépassé son montant prévu : ${Number(b.montant_realise).toLocaleString('fr-FR')} réalisé pour ${Number(b.montant_prevu).toLocaleString('fr-FR')} prévu.`,
+      moduleCode: 'finance',
+      entityType: 'budget',
+      entityId: b.id,
+      critique: true,
+    });
+  }
+}
+
+/** Budgets actifs entre 90% et 100% du prévu — avertissement précoce avant
+ * le dépassement. Bande mutuellement exclusive avec alertBudgetsDepasses
+ * (>=90% et <100%), donc un budget ne reçoit jamais les deux alertes le
+ * même jour — il bascule naturellement de l'une à l'autre en dépassant. */
+async function alertBudgetsProchesDuPlafond(client) {
+  const { rows } = await client.query(
+    `SELECT b.id, b.numero, b.libelle, b.montant_prevu, COALESCE(SUM(d.montant), 0) AS montant_realise
+       FROM finance_budgets b
+       LEFT JOIN finance_depenses d ON d.budget_id = b.id
+      WHERE b.statut = 'actif' AND b.montant_prevu > 0
+      GROUP BY b.id
+     HAVING COALESCE(SUM(d.montant), 0) >= b.montant_prevu * 0.9
+        AND COALESCE(SUM(d.montant), 0) < b.montant_prevu`
+  );
+  for (const b of rows) {
+    const taux = Math.round((Number(b.montant_realise) / Number(b.montant_prevu)) * 100);
+    await notifyRole(client, {
+      roleCode: 'secretaire',
+      titre: 'Budget proche du plafond',
+      message: `Le budget ${b.numero} (${b.libelle}) a atteint ${taux}% du montant prévu.`,
+      moduleCode: 'finance',
+      entityType: 'budget',
+      entityId: b.id,
+    });
+  }
+}
+
 const CHECKS = [
   ['alertCreancesEnRetard', alertCreancesEnRetard],
   ['alertCreancesEcheanceProche', alertCreancesEcheanceProche],
   ['alertDettesEnRetard', alertDettesEnRetard],
   ['alertDettesEcheanceProche', alertDettesEcheanceProche],
+  ['alertBudgetsDepasses', alertBudgetsDepasses],
+  ['alertBudgetsProchesDuPlafond', alertBudgetsProchesDuPlafond],
 ];
 
 async function runDailyChecks() {

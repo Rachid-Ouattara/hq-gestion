@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Paperclip, Trash2 } from 'lucide-react';
+import { Download, Eye, EyeOff, Paperclip, Trash2 } from 'lucide-react';
 import { del, get, tokens, uploadFile } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
+
+const PREVIEWABLE_INLINE = (mime) => mime?.startsWith('image/') || mime?.startsWith('video/');
+const READABLE_ON_DEMAND = (mime) => mime === 'application/pdf';
 
 function formatSize(bytes) {
   const n = Number(bytes);
@@ -11,8 +14,14 @@ function formatSize(bytes) {
   return `${(n / (1024 * 1024)).toFixed(1)} Mo`;
 }
 
-function AttachmentPreview({ pj }) {
+/** Récupère le fichier en blob (même route /download que le téléchargement —
+ * le Content-Disposition: attachment qu'elle renvoie n'a d'effet qu'en
+ * navigation directe, pas via fetch+blob) et le rend selon son type :
+ * image/vidéo en petite vignette toujours visible, PDF en grand lecteur
+ * affiché à la demande (voir le bouton Aperçu dans la liste ci-dessous). */
+function BlobPreview({ pj, large }) {
   const [src, setSrc] = useState(null);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     let objectUrl;
@@ -24,19 +33,23 @@ function AttachmentPreview({ pj }) {
         objectUrl = URL.createObjectURL(blob);
         setSrc(objectUrl);
       })
-      .catch(() => {});
+      .catch(() => { if (!cancelled) setError(true); });
     return () => {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [pj.id]);
 
-  if (!src) return null;
+  if (error) return <p className="mb-2 text-xs text-red-500">Aperçu indisponible.</p>;
+  if (!src) return <p className="mb-2 text-xs text-slate-400">Chargement de l'aperçu…</p>;
   if (pj.type_mime?.startsWith('image/')) {
     return <img src={src} alt={pj.nom_original} className="mb-2 max-h-64 rounded-lg object-contain" />;
   }
   if (pj.type_mime?.startsWith('video/')) {
     return <video src={src} controls className="mb-2 max-h-64 w-full rounded-lg" />;
+  }
+  if (large && pj.type_mime === 'application/pdf') {
+    return <iframe src={src} title={pj.nom_original} className="mb-2 h-[70vh] w-full rounded-lg border border-slate-200" />;
   }
   return null;
 }
@@ -49,6 +62,7 @@ export default function AttachmentsPanel({ moduleCode, entityType, entityId, can
   const allowDelete = canDelete ?? isStaff;
   const [rows, setRows] = useState([]);
   const [uploading, setUploading] = useState(false);
+  const [expandedId, setExpandedId] = useState(null);
   const fileInputRef = useRef(null);
 
   const load = () => {
@@ -124,7 +138,8 @@ export default function AttachmentsPanel({ moduleCode, entityType, entityId, can
       <ul className="divide-y divide-slate-100">
         {rows.map((pj) => (
           <li key={pj.id} className="py-2 text-sm">
-            {(pj.type_mime?.startsWith('image/') || pj.type_mime?.startsWith('video/')) && <AttachmentPreview pj={pj} />}
+            {PREVIEWABLE_INLINE(pj.type_mime) && <BlobPreview pj={pj} />}
+            {READABLE_ON_DEMAND(pj.type_mime) && expandedId === pj.id && <BlobPreview pj={pj} large />}
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-slate-700">{pj.nom_original}</p>
@@ -133,6 +148,15 @@ export default function AttachmentsPanel({ moduleCode, entityType, entityId, can
                 </p>
               </div>
               <div className="flex items-center gap-1">
+                {READABLE_ON_DEMAND(pj.type_mime) && (
+                  <button
+                    className="rounded p-1.5 text-slate-400 hover:bg-hq-blue-light hover:text-hq-blue"
+                    onClick={() => setExpandedId(expandedId === pj.id ? null : pj.id)}
+                    title={expandedId === pj.id ? 'Fermer l\'aperçu' : 'Lire dans l\'ERP'}
+                  >
+                    {expandedId === pj.id ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                )}
                 <button className="rounded p-1.5 text-slate-400 hover:bg-hq-blue-light hover:text-hq-blue" onClick={() => download(pj)} title="Télécharger">
                   <Download size={16} />
                 </button>

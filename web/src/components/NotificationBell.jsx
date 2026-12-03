@@ -22,6 +22,7 @@ const ROUTE_MAP = {
   'administrative:agenda': () => '/modules/administrative/agenda',
   'finance:facture': (id) => `/modules/commercial/factures/${id}`,
   'finance:bon_commande': (id) => `/modules/achats/bons/${id}`,
+  'finance:budget': (id) => `/modules/finance/budgets/${id}`,
 };
 
 function timeAgo(dateStr) {
