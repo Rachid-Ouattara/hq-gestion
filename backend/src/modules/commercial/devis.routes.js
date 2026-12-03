@@ -80,11 +80,11 @@ router.get(
     const doc = newDocument();
     doc.pipe(res);
     drawLetterhead(doc, entrepriseRows[0], {
-      titre: 'DEVIS',
+      titre: 'PRO FORMA',
       numero: devis.numero,
       date: new Date(devis.date_devis).toLocaleDateString('fr-FR'),
     });
-    drawDestinataire(doc, { label: 'Devis pour', tiers: devis });
+    drawDestinataire(doc, { label: 'Pro forma pour', tiers: devis });
     doc.font('Helvetica').fontSize(10).fillColor('#555').text(`Objet : ${devis.objet}`, 50, doc.y);
     doc.fillColor('#000').moveDown(1);
     drawLignesTable(doc, lignes);

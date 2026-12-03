@@ -6,7 +6,7 @@ import { moduleIcon } from '../../lib/moduleIcons.js';
 const TABS = [
   { to: '.', label: 'Aperçu', end: true },
   { to: 'clients', label: 'Clients' },
-  { to: 'devis', label: 'Devis' },
+  { to: 'devis', label: 'Pro forma' },
   { to: 'commandes', label: 'Commandes' },
   { to: 'factures', label: 'Facturation' },
   { to: 'encaissements', label: 'Suivi des encaissements' },
@@ -37,7 +37,7 @@ export default function CommercialLayout() {
         </span>
         <div>
           <h1 className="text-2xl font-semibold text-hq-blue">Gestion Commerciale</h1>
-          <p className="text-sm text-slate-500">Clients, devis, commandes, facturation et encaissements</p>
+          <p className="text-sm text-slate-500">Clients, pro forma, commandes, facturation et encaissements</p>
         </div>
       </header>
 

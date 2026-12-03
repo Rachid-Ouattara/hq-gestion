@@ -50,7 +50,7 @@ export default function DevisDetail() {
   return (
     <div>
       <button onClick={() => navigate('/modules/commercial/devis')} className="mb-4 flex items-center gap-1 text-sm text-slate-500 hover:text-hq-blue">
-        <ArrowLeft size={16} /> Retour aux devis
+        <ArrowLeft size={16} /> Retour aux pro forma
       </button>
 
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">

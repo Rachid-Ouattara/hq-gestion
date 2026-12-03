@@ -109,7 +109,7 @@ export const MODULES = [
     sort_order: 6,
     features: [
       'Clients',
-      'Devis',
+      'Pro forma',
       'Commandes',
       'Facturation',
       'Suivi des encaissements',

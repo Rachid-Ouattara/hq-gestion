@@ -82,14 +82,14 @@ export default function Devis() {
         </select>
         {canCreate && (
           <button className="btn-primary" onClick={() => setOpen(true)}>
-            <Plus size={18} /> Nouveau devis
+            <Plus size={18} /> Nouveau pro forma
           </button>
         )}
       </div>
 
-      <DataTable columns={columns} rows={rows} loading={loading} onRowClick={(r) => navigate(`${r.id}`)} emptyLabel="Aucun devis." />
+      <DataTable columns={columns} rows={rows} loading={loading} onRowClick={(r) => navigate(`${r.id}`)} emptyLabel="Aucun pro forma." />
 
-      <SlideOver open={open} onClose={() => setOpen(false)} title="Nouveau devis" widthClass="max-w-2xl">
+      <SlideOver open={open} onClose={() => setOpen(false)} title="Nouveau pro forma" widthClass="max-w-2xl">
         <div className="space-y-3">
           <div>
             <label className="label">Objet</label>
