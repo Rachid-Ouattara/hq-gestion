@@ -3,6 +3,15 @@ export const CAMPAGNE_STATUT = {
   cloturee: { label: 'Clôturée', className: 'bg-slate-100 text-slate-500' },
 };
 
+export const PROSPECTION_BUDGET_CATEGORIE_LABEL = {
+  communication: 'Communication',
+  transport: 'Transport',
+  hebergement: 'Hébergement',
+  restauration: 'Restauration',
+  materiel: 'Matériel',
+  autre: 'Autre',
+};
+
 export const ECOLE_CIBLE_STATUT = {
   a_contacter: { label: 'À contacter', className: 'bg-slate-100 text-slate-500' },
   contacte: { label: 'Contacté', className: 'bg-hq-blue-light text-hq-blue' },

@@ -29,6 +29,20 @@ export const ecoleCibleSchema = z.object({
   notes: optionalText,
 });
 
+export const PROSPECTION_BUDGET_CATEGORIES = ['communication', 'transport', 'hebergement', 'restauration', 'materiel', 'autre'];
+
+export const budgetLigneSchema = z.object({
+  categorie: z.enum(PROSPECTION_BUDGET_CATEGORIES),
+  montant_prevu: z.coerce.number().min(0),
+});
+
+export const prospectionDepenseSchema = z.object({
+  categorie: z.enum(PROSPECTION_BUDGET_CATEGORIES),
+  libelle: z.string().trim().min(2),
+  montant: z.coerce.number().positive(),
+  date_depense: z.string().optional(),
+});
+
 export const rapportSchema = z.object({
   ecole_cible_id: z.string().uuid(),
   date_contact: z.string().optional(),

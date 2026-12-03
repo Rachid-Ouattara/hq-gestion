@@ -6,8 +6,15 @@ import { get, patch, post, put } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
+import StatCard from '../../components/StatCard.jsx';
 import SlideOver from '../../components/SlideOver.jsx';
-import { CAMPAGNE_STATUT } from './statusMaps.js';
+import { CAMPAGNE_STATUT, PROSPECTION_BUDGET_CATEGORIE_LABEL } from './statusMaps.js';
+
+function fmt(n) {
+  return Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 2 });
+}
+
+const EMPTY_DEPENSE = { categorie: 'communication', libelle: '', montant: '0', date_depense: '' };
 
 export default function CampagneDetail() {
   const { id } = useParams();
@@ -25,6 +32,12 @@ export default function CampagneDetail() {
   const [employesActifs, setEmployesActifs] = useState([]);
   const [selection, setSelection] = useState([]);
 
+  const [recap, setRecap] = useState(null);
+  const [depenses, setDepenses] = useState([]);
+  const [budgetEdits, setBudgetEdits] = useState({});
+  const [depenseOpen, setDepenseOpen] = useState(false);
+  const [depenseForm, setDepenseForm] = useState(EMPTY_DEPENSE);
+
   const canCreate = can('prospection', 'create');
   const canUpdate = can('prospection', 'update');
 
@@ -32,7 +45,42 @@ export default function CampagneDetail() {
     get(`/prospection/campagnes/${id}`).then(setCampagne).catch((e) => setError(e.message));
   }, [id]);
 
+  const loadBudget = useCallback(() => {
+    get(`/prospection/campagnes/${id}/recap`).then(setRecap).catch((e) => toast.error(e.message));
+    get(`/prospection/campagnes/${id}/depenses`).then(setDepenses).catch((e) => toast.error(e.message));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadBudget(); }, [loadBudget]);
+
+  const saveBudgetLigne = async (categorie) => {
+    const montant = Number(budgetEdits[categorie]);
+    if (!Number.isFinite(montant) || montant < 0) {
+      toast.error('Montant invalide');
+      return;
+    }
+    try {
+      await put(`/prospection/campagnes/${id}/budget/${categorie}`, { montant_prevu: montant });
+      toast.success('Budget mis à jour');
+      setBudgetEdits((cur) => { const next = { ...cur }; delete next[categorie]; return next; });
+      loadBudget();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+
+  const creerDepense = async () => {
+    try {
+      await post(`/prospection/campagnes/${id}/depenses`, { ...depenseForm, montant: Number(depenseForm.montant) });
+      setDepenseForm(EMPTY_DEPENSE);
+      setDepenseOpen(false);
+      toast.success('Enregistré');
+      loadBudget();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
 
   const creerGroupe = async () => {
     try {
@@ -108,6 +156,85 @@ export default function CampagneDetail() {
 
       {error && <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
 
+      <section className="card mb-6 p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Budget de la mission</h2>
+          {canCreate && (
+            <button className="btn-ghost !py-1.5 text-xs" onClick={() => setDepenseOpen(true)}>
+              <Plus size={14} /> Nouvelle dépense
+            </button>
+          )}
+        </div>
+
+        {recap && (
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <StatCard label="Budget prévu" value={fmt(recap.totaux.budget_prevu)} />
+            <StatCard label="Dépenses réelles" value={fmt(recap.totaux.depense_reelle)} />
+            <StatCard label="Reste disponible" value={fmt(recap.totaux.reste_disponible)} />
+            <StatCard label="Dépassement" value={fmt(recap.totaux.depassement)} accent={recap.totaux.depassement > 0} />
+          </div>
+        )}
+
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs uppercase tracking-wider text-slate-400">
+            <tr>
+              <th className="py-2">Catégorie</th>
+              <th className="py-2 text-right">Budget prévu</th>
+              <th className="py-2 text-right">Dépenses réelles</th>
+              <th className="py-2 text-right">Reste disponible</th>
+              <th className="py-2 text-right">Dépassement</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {(recap?.lignes || []).map((l) => (
+              <tr key={l.categorie}>
+                <td className="py-2 text-slate-700">{PROSPECTION_BUDGET_CATEGORIE_LABEL[l.categorie] || l.categorie}</td>
+                <td className="py-2 text-right">
+                  {canUpdate ? (
+                    <div className="flex items-center justify-end gap-1.5">
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        className="input !py-1 w-28 text-right"
+                        value={budgetEdits[l.categorie] ?? l.budget_prevu}
+                        onChange={(e) => setBudgetEdits((cur) => ({ ...cur, [l.categorie]: e.target.value }))}
+                      />
+                      {budgetEdits[l.categorie] !== undefined && Number(budgetEdits[l.categorie]) !== l.budget_prevu && (
+                        <button className="text-xs text-hq-blue hover:underline" onClick={() => saveBudgetLigne(l.categorie)}>OK</button>
+                      )}
+                    </div>
+                  ) : (
+                    fmt(l.budget_prevu)
+                  )}
+                </td>
+                <td className="py-2 text-right">{fmt(l.depense_reelle)}</td>
+                <td className="py-2 text-right text-emerald-700">{fmt(l.reste_disponible)}</td>
+                <td className={`py-2 text-right ${l.depassement > 0 ? 'font-medium text-red-600' : ''}`}>{fmt(l.depassement)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {depenses.length > 0 && (
+          <div className="mt-4 border-t border-slate-100 pt-4">
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Détail des dépenses</h3>
+            <table className="w-full text-sm">
+              <tbody className="divide-y divide-slate-100">
+                {depenses.map((d) => (
+                  <tr key={d.id}>
+                    <td className="py-1.5 text-slate-500">{new Date(d.date_depense).toLocaleDateString('fr-FR')}</td>
+                    <td className="py-1.5 text-slate-500">{PROSPECTION_BUDGET_CATEGORIE_LABEL[d.categorie] || d.categorie}</td>
+                    <td className="py-1.5 text-slate-700">{d.libelle}</td>
+                    <td className="py-1.5 text-right text-slate-700">{fmt(d.montant)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       <section className="card p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Groupes de prospection</h2>
@@ -166,6 +293,40 @@ export default function CampagneDetail() {
           ))}
           {employesActifs.length === 0 && <p className="text-sm text-slate-400">Aucun employé actif.</p>}
           <button className="btn-primary mt-2 w-full" onClick={saveMembres}>Enregistrer</button>
+        </div>
+      </SlideOver>
+
+      <SlideOver open={depenseOpen} onClose={() => setDepenseOpen(false)} title="Nouvelle dépense">
+        <div className="space-y-3">
+          <div>
+            <label className="label">Catégorie</label>
+            <select className="input" value={depenseForm.categorie} onChange={(e) => setDepenseForm({ ...depenseForm, categorie: e.target.value })}>
+              {Object.entries(PROSPECTION_BUDGET_CATEGORIE_LABEL).map(([code, label]) => (
+                <option key={code} value={code}>{label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label">Libellé</label>
+            <input className="input" value={depenseForm.libelle} onChange={(e) => setDepenseForm({ ...depenseForm, libelle: e.target.value })} placeholder="Ex. Billets de transport" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Montant</label>
+              <input className="input" type="number" min="0" step="0.01" value={depenseForm.montant} onChange={(e) => setDepenseForm({ ...depenseForm, montant: e.target.value })} />
+            </div>
+            <div>
+              <label className="label">Date (optionnel)</label>
+              <input className="input" type="date" value={depenseForm.date_depense} onChange={(e) => setDepenseForm({ ...depenseForm, date_depense: e.target.value })} />
+            </div>
+          </div>
+          <button
+            className="btn-primary w-full"
+            onClick={creerDepense}
+            disabled={!depenseForm.libelle.trim() || Number(depenseForm.montant) <= 0}
+          >
+            Enregistrer
+          </button>
         </div>
       </SlideOver>
     </div>

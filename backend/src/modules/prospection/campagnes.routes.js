@@ -3,7 +3,7 @@ import { asyncHandler, badRequest, notFound } from '../../lib/http.js';
 import { requirePermission } from '../../middleware/rbac.js';
 import { logAudit } from '../../middleware/audit.js';
 import { query } from '../../db/pool.js';
-import { campagneSchema } from './prospection.schemas.js';
+import { campagneSchema, budgetLigneSchema, prospectionDepenseSchema, PROSPECTION_BUDGET_CATEGORIES } from './prospection.schemas.js';
 
 const router = Router();
 
@@ -99,6 +99,123 @@ router.patch(
     if (!rows[0]) throw notFound('Campagne introuvable');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'prospection', entityType: 'campagne', entityId: rows[0].id, details: { statut }, ip: req.ip });
     res.json(rows[0]);
+  })
+);
+
+// Budget de la mission (5.1) — une ligne par catégorie de dépense prévue.
+router.get(
+  '/:id/budget',
+  requirePermission('prospection', 'read'),
+  asyncHandler(async (req, res) => {
+    const { rows } = await query(
+      `SELECT * FROM prospection_budgets_lignes WHERE campagne_id = $1 ORDER BY categorie ASC`,
+      [req.params.id]
+    );
+    res.json(rows);
+  })
+);
+
+router.put(
+  '/:id/budget/:categorie',
+  requirePermission('prospection', 'update'),
+  asyncHandler(async (req, res) => {
+    if (!PROSPECTION_BUDGET_CATEGORIES.includes(req.params.categorie)) throw badRequest('Catégorie invalide');
+    const parsed = budgetLigneSchema.safeParse({ categorie: req.params.categorie, montant_prevu: req.body?.montant_prevu });
+    if (!parsed.success) throw badRequest('Montant prévu invalide');
+    const { rows: campagneRows } = await query('SELECT id FROM prospection_campagnes WHERE id = $1', [req.params.id]);
+    if (!campagneRows[0]) throw notFound('Campagne introuvable');
+    const { rows } = await query(
+      `INSERT INTO prospection_budgets_lignes (campagne_id, categorie, montant_prevu, created_by)
+       VALUES ($1,$2,$3,$4)
+       ON CONFLICT (campagne_id, categorie) DO UPDATE SET montant_prevu = EXCLUDED.montant_prevu, updated_at = now()
+       RETURNING *`,
+      [req.params.id, parsed.data.categorie, parsed.data.montant_prevu, req.user.id]
+    );
+    await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'prospection', entityType: 'budget_campagne', entityId: req.params.id, details: { categorie: parsed.data.categorie, montant_prevu: parsed.data.montant_prevu }, ip: req.ip });
+    res.json(rows[0]);
+  })
+);
+
+// Dépenses réelles de la mission, rattachées à une catégorie budgétaire.
+router.get(
+  '/:id/depenses',
+  requirePermission('prospection', 'read'),
+  asyncHandler(async (req, res) => {
+    const { rows } = await query(
+      `SELECT * FROM prospection_depenses WHERE campagne_id = $1 ORDER BY date_depense DESC, created_at DESC`,
+      [req.params.id]
+    );
+    res.json(rows);
+  })
+);
+
+router.post(
+  '/:id/depenses',
+  requirePermission('prospection', 'create'),
+  asyncHandler(async (req, res) => {
+    const parsed = prospectionDepenseSchema.safeParse(req.body);
+    if (!parsed.success) throw badRequest('Champs invalides (catégorie, libellé et montant > 0 requis)');
+    const { rows: campagneRows } = await query('SELECT id FROM prospection_campagnes WHERE id = $1', [req.params.id]);
+    if (!campagneRows[0]) throw notFound('Campagne introuvable');
+    const d = parsed.data;
+    const { rows } = await query(
+      `INSERT INTO prospection_depenses (campagne_id, categorie, libelle, montant, date_depense, created_by)
+       VALUES ($1,$2,$3,$4,COALESCE($5, CURRENT_DATE),$6)
+       RETURNING *`,
+      [req.params.id, d.categorie, d.libelle, d.montant, d.date_depense || null, req.user.id]
+    );
+    await logAudit({ userId: req.user.id, action: 'create', moduleCode: 'prospection', entityType: 'depense_campagne', entityId: rows[0].id, ip: req.ip });
+    res.status(201).json(rows[0]);
+  })
+);
+
+// Récapitulatif financier (5.2) — budget initial / dépenses réelles / reste
+// disponible / dépassement, par catégorie puis en totaux.
+router.get(
+  '/:id/recap',
+  requirePermission('prospection', 'read'),
+  asyncHandler(async (req, res) => {
+    const { rows: campagneRows } = await query('SELECT id FROM prospection_campagnes WHERE id = $1', [req.params.id]);
+    if (!campagneRows[0]) throw notFound('Campagne introuvable');
+
+    const { rows } = await query(
+      `SELECT cat.categorie,
+              COALESCE(b.montant_prevu, 0) AS budget_prevu,
+              COALESCE(d.total_depense, 0) AS depense_reelle
+         FROM unnest($2::text[]) AS cat(categorie)
+         LEFT JOIN prospection_budgets_lignes b ON b.campagne_id = $1 AND b.categorie = cat.categorie
+         LEFT JOIN (
+           SELECT categorie, SUM(montant) AS total_depense
+             FROM prospection_depenses WHERE campagne_id = $1
+            GROUP BY categorie
+         ) d ON d.categorie = cat.categorie
+        ORDER BY cat.categorie ASC`,
+      [req.params.id, PROSPECTION_BUDGET_CATEGORIES]
+    );
+
+    const lignes = rows.map((r) => {
+      const prevu = Number(r.budget_prevu);
+      const reel = Number(r.depense_reelle);
+      return {
+        categorie: r.categorie,
+        budget_prevu: prevu,
+        depense_reelle: reel,
+        reste_disponible: Math.max(0, prevu - reel),
+        depassement: Math.max(0, reel - prevu),
+      };
+    });
+
+    const totaux = lignes.reduce(
+      (acc, l) => ({
+        budget_prevu: acc.budget_prevu + l.budget_prevu,
+        depense_reelle: acc.depense_reelle + l.depense_reelle,
+        reste_disponible: acc.reste_disponible + l.reste_disponible,
+        depassement: acc.depassement + l.depassement,
+      }),
+      { budget_prevu: 0, depense_reelle: 0, reste_disponible: 0, depassement: 0 }
+    );
+
+    res.json({ lignes, totaux });
   })
 );
 
