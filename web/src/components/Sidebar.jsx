@@ -10,9 +10,28 @@ import GlobalSearch from './GlobalSearch.jsx';
 export default function Sidebar({ open, onClose }) {
   const { user, logout } = useAuth();
   const [modules, setModules] = useState([]);
+  const [unreadByModule, setUnreadByModule] = useState({});
 
   useEffect(() => {
     get('/modules').then((rows) => setModules(rows.filter((m) => m.is_navigable !== false))).catch(() => setModules([]));
+  }, []);
+
+  useEffect(() => {
+    const loadUnread = () => {
+      get('/notifications').then((rows) => {
+        const counts = {};
+        for (const n of rows) {
+          if (!n.lu) counts[n.module_code] = (counts[n.module_code] || 0) + 1;
+        }
+        setUnreadByModule(counts);
+      }).catch(() => {});
+    };
+    loadUnread();
+    // Rafraîchi au même rythme que la cloche de notifications n'étant pas
+    // partagée entre les deux composants : un polling léger suffit ici,
+    // le SSE temps réel reste la cloche elle-même.
+    const interval = setInterval(loadUnread, 60000);
+    return () => clearInterval(interval);
   }, []);
 
   const linkClass = ({ isActive }) =>
@@ -52,13 +71,19 @@ export default function Sidebar({ open, onClose }) {
         </p>
         {modules.map((m) => {
           const Icon = moduleIcon(m.icon);
+          const unread = unreadByModule[m.code] || 0;
           return (
             <NavLink key={m.code} to={`/modules/${m.code}`} className={linkClass}>
               <span
-                className="grid h-6 w-6 place-items-center rounded"
+                className="relative grid h-6 w-6 shrink-0 place-items-center rounded"
                 style={{ backgroundColor: m.color }}
               >
                 <Icon size={14} className="text-white" />
+                {unread > 0 && (
+                  <span className="absolute -right-1.5 -top-1.5 grid h-4 min-w-[1rem] place-items-center rounded-full bg-hq-orange px-1 text-[10px] font-semibold text-white">
+                    {unread > 9 ? '9+' : unread}
+                  </span>
+                )}
               </span>
               <span className="truncate">{m.name}</span>
             </NavLink>
