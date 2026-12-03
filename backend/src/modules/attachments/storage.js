@@ -42,3 +42,11 @@ export const uploadPublic = multer({
   limits: { fileSize: 10 * 1024 * 1024, files: 5 },
   fileFilter: (_req, file, cb) => cb(null, PUBLIC_UPLOAD_MIME_TYPES.has(file.mimetype)),
 });
+
+/** Upload en mémoire (jamais écrit sur disque) pour un fichier transitoire
+ * qu'on ne fait que lire côté serveur (ex. import Excel) — contrairement aux
+ * instances ci-dessus, dont le fichier est une pièce jointe à conserver. */
+export const uploadMemory = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});

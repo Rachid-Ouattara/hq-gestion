@@ -69,6 +69,7 @@ import Encaissements from './pages/commercial/Encaissements.jsx';
 import FinanceLayout from './pages/finance/FinanceLayout.jsx';
 import FinanceApercu from './pages/finance/Apercu.jsx';
 import Comptes from './pages/finance/Comptes.jsx';
+import CompteDetail from './pages/finance/CompteDetail.jsx';
 import Recettes from './pages/finance/Recettes.jsx';
 import Depenses from './pages/finance/Depenses.jsx';
 import DepenseDetail from './pages/finance/DepenseDetail.jsx';
@@ -184,6 +185,7 @@ export default function App() {
             <Route path="modules/finance" element={<FinanceLayout />}>
               <Route index element={<FinanceApercu />} />
               <Route path="comptabilite" element={<Comptes />} />
+              <Route path="comptabilite/:id" element={<CompteDetail />} />
               <Route path="recettes" element={<Recettes />} />
               <Route path="depenses" element={<Depenses />} />
               <Route path="depenses/:id" element={<DepenseDetail />} />

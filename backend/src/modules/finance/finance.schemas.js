@@ -22,11 +22,13 @@ export const recetteSchema = z.object({
   activite: z.enum(ACTIVITES),
 });
 
+export const DEPENSE_CATEGORIES = ['personnel', 'fiscalite_sociale', 'loyers', 'fonctionnement', 'achats', 'communication', 'transport_logistique', 'energie_telecom', 'prestations_externes', 'autre'];
+
 export const depenseSchema = z.object({
   compte_id: z.string().uuid(),
   budget_id: z.string().uuid().optional().nullable(),
   date_depense: z.string().optional(),
-  categorie: z.enum(['personnel', 'fiscalite_sociale', 'loyers', 'fonctionnement', 'achats', 'communication', 'transport_logistique', 'energie_telecom', 'prestations_externes', 'autre']),
+  categorie: z.enum(DEPENSE_CATEGORIES),
   libelle: z.string().trim().min(2),
   montant: z.coerce.number().positive(),
   reference: optionalText,

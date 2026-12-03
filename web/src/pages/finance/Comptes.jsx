@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { get, post, patch } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -17,6 +18,7 @@ const ACTIVE_MAP = {
 export default function Comptes() {
   const { can } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
@@ -70,7 +72,7 @@ export default function Comptes() {
           key: 'actions',
           label: '',
           render: (c) => (
-            <button className="text-xs text-hq-blue hover:underline" onClick={() => toggle(c)}>
+            <button className="text-xs text-hq-blue hover:underline" onClick={(e) => { e.stopPropagation(); toggle(c); }}>
               {c.is_active ? 'Désactiver' : 'Activer'}
             </button>
           ),
@@ -89,7 +91,7 @@ export default function Comptes() {
         )}
       </div>
 
-      <DataTable columns={columns} rows={rows} loading={loading} emptyLabel="Aucun compte enregistré." />
+      <DataTable columns={columns} rows={rows} loading={loading} onRowClick={(c) => navigate(c.id)} emptyLabel="Aucun compte enregistré." />
 
       <SlideOver open={open} onClose={() => setOpen(false)} title="Nouveau compte">
         <div className="space-y-3">

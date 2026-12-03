@@ -51,7 +51,9 @@ export async function api(path, options = {}) {
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
-    throw new Error(data?.message || 'Erreur réseau');
+    const err = new Error(data?.message || 'Erreur réseau');
+    err.data = data;
+    throw err;
   }
   return data;
 }
@@ -102,7 +104,9 @@ export async function uploadFile(path, formData) {
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) {
-    throw new Error(data?.message || 'Erreur réseau');
+    const err = new Error(data?.message || 'Erreur réseau');
+    err.data = data;
+    throw err;
   }
   return data;
 }
