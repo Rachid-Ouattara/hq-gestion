@@ -25,6 +25,11 @@ export const courrierEnvoiSchema = z.object({
   message: optionalText,
 });
 
+export const courrierValidationDecisionSchema = z.object({
+  decision: z.enum(['validee', 'rejetee']),
+  commentaire: optionalText,
+});
+
 export const documentSchema = z.object({
   type_document: z.enum(['contrat', 'certificat', 'proces_verbal', 'attestation', 'autre']),
   titre: z.string().trim().min(2),

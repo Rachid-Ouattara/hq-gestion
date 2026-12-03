@@ -1,7 +1,7 @@
 import DetailSkeleton from '../../components/DetailSkeleton.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Send } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Send, XCircle } from 'lucide-react';
 import { get, post } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
@@ -24,8 +24,11 @@ export default function CourrierDetail() {
   const [destinataire, setDestinataire] = useState('');
   const [messageEnvoi, setMessageEnvoi] = useState('');
   const [envoiEnCours, setEnvoiEnCours] = useState(false);
+  const [commentaireValidation, setCommentaireValidation] = useState('');
+  const [validationEnCours, setValidationEnCours] = useState(false);
 
   const canUpdate = can('administrative', 'update');
+  const canValidate = can('administrative', 'validate');
 
   const load = useCallback(() => {
     get(`/administrative/courrier/${id}`).then(setCourrier).catch((e) => setError(e.message));
@@ -69,6 +72,30 @@ export default function CourrierDetail() {
       toast.error(e.message);
     } finally {
       setEnvoiEnCours(false);
+    }
+  };
+
+  const soumettreValidation = async () => {
+    try {
+      await post(`/administrative/courrier/${id}/soumettre-validation`, {});
+      toast.success('Soumis à validation');
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+
+  const deciderValidation = async (decision) => {
+    setValidationEnCours(true);
+    try {
+      await post(`/administrative/courrier/${id}/decider-validation`, { decision, commentaire: commentaireValidation });
+      toast.success(decision === 'validee' ? 'Courrier validé' : 'Courrier refusé');
+      setCommentaireValidation('');
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setValidationEnCours(false);
     }
   };
 
@@ -131,7 +158,64 @@ export default function CourrierDetail() {
         </section>
       )}
 
-      {courrier.sens === 'sortant' && canUpdate && (
+      {courrier.sens === 'sortant' && (canUpdate || canValidate) && (
+        <section className="card mb-6 p-5">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Validation avant envoi</h2>
+
+          {(!courrier.validation_statut || courrier.validation_statut === 'rejetee') && (
+            <div>
+              {courrier.validation_statut === 'rejetee' && (
+                <div className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                  <p className="flex items-center gap-1.5 font-medium"><XCircle size={16} /> Refusé{courrier.valide_par_nom ? ` par ${courrier.valide_par_nom}` : ''}</p>
+                  {courrier.validation_commentaire && <p className="mt-1 text-red-600">{courrier.validation_commentaire}</p>}
+                </div>
+              )}
+              {canUpdate && (
+                <button className="btn-primary" onClick={soumettreValidation}>Soumettre pour validation</button>
+              )}
+            </div>
+          )}
+
+          {courrier.validation_statut === 'en_attente' && (
+            <div>
+              <p className="mb-3 text-sm text-slate-500">En attente de validation par la Direction.</p>
+              {canValidate && (
+                <div className="space-y-3">
+                  <div>
+                    <label className="label">Commentaire (optionnel, surtout utile en cas de refus)</label>
+                    <textarea
+                      className="input"
+                      rows={2}
+                      value={commentaireValidation}
+                      onChange={(e) => setCommentaireValidation(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      className="btn bg-emerald-600 text-white hover:bg-emerald-700"
+                      onClick={() => deciderValidation('validee')}
+                      disabled={validationEnCours}
+                    >
+                      <CheckCircle2 size={16} /> Valider
+                    </button>
+                    <button className="btn-ghost" onClick={() => deciderValidation('rejetee')} disabled={validationEnCours}>
+                      <XCircle size={16} /> Rejeter
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {courrier.validation_statut === 'validee' && (
+            <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-700">
+              <CheckCircle2 size={16} /> Validé{courrier.valide_par_nom ? ` par ${courrier.valide_par_nom}` : ''} — prêt à être envoyé.
+            </p>
+          )}
+        </section>
+      )}
+
+      {courrier.sens === 'sortant' && courrier.validation_statut === 'validee' && canUpdate && (
         <section className="card mb-6 p-5">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Envoyer par e-mail</h2>
           <div className="space-y-3">

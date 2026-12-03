@@ -7,7 +7,7 @@ import { query, withTransaction } from '../../db/pool.js';
 import { notifyRole, notifyUser } from '../../lib/notifications.js';
 import { sendCourrierEmail } from '../../lib/mailer.js';
 import { UPLOAD_DIR } from '../attachments/storage.js';
-import { courrierSchema, courrierEnvoiSchema } from './administrative.schemas.js';
+import { courrierSchema, courrierEnvoiSchema, courrierValidationDecisionSchema } from './administrative.schemas.js';
 
 const STATUT_ORDER = ['nouveau', 'en_traitement', 'traite'];
 
@@ -54,10 +54,11 @@ router.get(
   requirePermission('administrative', 'read'),
   asyncHandler(async (req, res) => {
     const { rows } = await query(
-      `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom
+      `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom, v.full_name AS valide_par_nom
          FROM administrative_courrier c
          LEFT JOIN administrative_archives a ON a.id = c.archive_id
          LEFT JOIN users u ON u.id = c.traite_par
+         LEFT JOIN users v ON v.id = c.valide_par
         WHERE c.id = $1`,
       [req.params.id]
     );
@@ -167,6 +168,80 @@ router.post(
 );
 
 router.post(
+  '/:id/soumettre-validation',
+  requirePermission('administrative', 'update'),
+  asyncHandler(async (req, res) => {
+    const courrier = await withTransaction(async (client) => {
+      const { rows } = await client.query('SELECT * FROM administrative_courrier WHERE id = $1 FOR UPDATE', [req.params.id]);
+      if (!rows[0]) throw notFound('Courrier introuvable');
+      if (rows[0].sens !== 'sortant') throw badRequest('Seul un courrier sortant peut être soumis à validation');
+      if (rows[0].validation_statut === 'en_attente') throw badRequest('Ce courrier est déjà en attente de validation');
+
+      const { rows: updated } = await client.query(
+        `UPDATE administrative_courrier SET validation_statut = 'en_attente', validation_commentaire = NULL, valide_par = NULL, updated_at = now()
+         WHERE id = $1 RETURNING *`,
+        [req.params.id]
+      );
+
+      await notifyRole(client, {
+        roleCode: 'direction',
+        titre: 'Courrier à valider',
+        message: `${req.user.full_name || 'Un collaborateur'} a soumis le courrier « ${updated[0].objet} » (${updated[0].numero}) à validation avant envoi.`,
+        moduleCode: 'administrative',
+        entityType: 'courrier',
+        entityId: updated[0].id,
+      });
+
+      return updated[0];
+    });
+
+    await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: courrier.id, details: { validation_statut: 'en_attente' }, ip: req.ip });
+    res.json(courrier);
+  })
+);
+
+router.post(
+  '/:id/decider-validation',
+  requirePermission('administrative', 'validate'),
+  asyncHandler(async (req, res) => {
+    const parsed = courrierValidationDecisionSchema.safeParse(req.body);
+    if (!parsed.success) throw badRequest("La décision doit être 'validee' ou 'rejetee'");
+    const { decision, commentaire } = parsed.data;
+
+    const courrier = await withTransaction(async (client) => {
+      const { rows } = await client.query('SELECT * FROM administrative_courrier WHERE id = $1 FOR UPDATE', [req.params.id]);
+      if (!rows[0]) throw notFound('Courrier introuvable');
+      if (rows[0].validation_statut !== 'en_attente') throw badRequest('Aucune demande de validation en attente pour ce courrier');
+
+      const { rows: updated } = await client.query(
+        `UPDATE administrative_courrier SET validation_statut = $2, validation_commentaire = $3, valide_par = $4, updated_at = now()
+         WHERE id = $1 RETURNING *`,
+        [req.params.id, decision, commentaire || null, req.user.id]
+      );
+
+      if (updated[0].created_by && updated[0].created_by !== req.user.id) {
+        await notifyUser(client, {
+          userId: updated[0].created_by,
+          titre: decision === 'validee' ? 'Courrier validé' : 'Courrier refusé',
+          message: decision === 'validee'
+            ? `Le courrier « ${updated[0].objet} » (${updated[0].numero}) a été validé et peut être envoyé.`
+            : `Le courrier « ${updated[0].objet} » (${updated[0].numero}) a été refusé${commentaire ? ` : ${commentaire}` : '.'}`,
+          moduleCode: 'administrative',
+          entityType: 'courrier',
+          entityId: updated[0].id,
+          critique: decision === 'rejetee',
+        });
+      }
+
+      return updated[0];
+    });
+
+    await logAudit({ userId: req.user.id, action: decision === 'validee' ? 'validate' : 'reject', moduleCode: 'administrative', entityType: 'courrier', entityId: courrier.id, details: { commentaire }, ip: req.ip });
+    res.json(courrier);
+  })
+);
+
+router.post(
   '/:id/envoyer',
   requirePermission('administrative', 'update'),
   asyncHandler(async (req, res) => {
@@ -178,6 +253,9 @@ router.post(
     if (!rows[0]) throw notFound('Courrier introuvable');
     const courrier = rows[0];
     if (courrier.sens !== 'sortant') throw badRequest('Seul un courrier sortant peut être envoyé par e-mail');
+    if (courrier.validation_statut !== 'validee') {
+      throw badRequest("Ce courrier doit d'abord être validé avant d'être envoyé");
+    }
 
     const { rows: pieces } = await query(
       `SELECT nom_original, chemin_stockage, type_mime FROM pieces_jointes
