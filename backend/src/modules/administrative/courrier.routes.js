@@ -1,10 +1,13 @@
 import { Router } from 'express';
+import { join } from 'node:path';
 import { asyncHandler, badRequest, notFound } from '../../lib/http.js';
 import { requirePermission } from '../../middleware/rbac.js';
 import { logAudit } from '../../middleware/audit.js';
 import { query, withTransaction } from '../../db/pool.js';
 import { notifyRole, notifyUser } from '../../lib/notifications.js';
-import { courrierSchema } from './administrative.schemas.js';
+import { sendCourrierEmail } from '../../lib/mailer.js';
+import { UPLOAD_DIR } from '../attachments/storage.js';
+import { courrierSchema, courrierEnvoiSchema } from './administrative.schemas.js';
 
 const STATUT_ORDER = ['nouveau', 'en_traitement', 'traite'];
 
@@ -160,6 +163,59 @@ router.post(
 
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: courrier.id, details: { statut }, ip: req.ip });
     res.json(courrier);
+  })
+);
+
+router.post(
+  '/:id/envoyer',
+  requirePermission('administrative', 'update'),
+  asyncHandler(async (req, res) => {
+    const parsed = courrierEnvoiSchema.safeParse(req.body);
+    if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message || 'Destinataire invalide');
+    const { destinataire, message } = parsed.data;
+
+    const { rows } = await query('SELECT * FROM administrative_courrier WHERE id = $1', [req.params.id]);
+    if (!rows[0]) throw notFound('Courrier introuvable');
+    const courrier = rows[0];
+    if (courrier.sens !== 'sortant') throw badRequest('Seul un courrier sortant peut être envoyé par e-mail');
+
+    const { rows: pieces } = await query(
+      `SELECT nom_original, chemin_stockage, type_mime FROM pieces_jointes
+        WHERE module_code = 'administrative' AND entity_type = 'courrier' AND entity_id = $1`,
+      [req.params.id]
+    );
+
+    try {
+      await sendCourrierEmail({
+        to: destinataire,
+        numero: courrier.numero,
+        objet: courrier.objet,
+        message,
+        senderName: req.user.full_name,
+        attachments: pieces.map((pj) => ({
+          filename: pj.nom_original,
+          path: join(UPLOAD_DIR, pj.chemin_stockage),
+          contentType: pj.type_mime,
+        })),
+      });
+    } catch (err) {
+      // Erreur attendue et actionnable (SMTP non configuré, rejet du
+      // fournisseur…) — on en fait un 400 explicite plutôt que le 500
+      // générique du gestionnaire d'erreurs, qui masque le message par
+      // sécurité pour toute Error non typée.
+      throw badRequest(err.message);
+    }
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'update',
+      moduleCode: 'administrative',
+      entityType: 'courrier',
+      entityId: courrier.id,
+      details: { envoye_a: destinataire, pieces_jointes: pieces.length },
+      ip: req.ip,
+    });
+    res.json({ envoye: true, destinataire, pieces_jointes: pieces.length });
   })
 );
 

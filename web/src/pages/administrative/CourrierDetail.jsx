@@ -1,7 +1,7 @@
 import DetailSkeleton from '../../components/DetailSkeleton.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Send } from 'lucide-react';
 import { get, post } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
@@ -21,6 +21,9 @@ export default function CourrierDetail() {
   const [error, setError] = useState('');
   const [archives, setArchives] = useState([]);
   const [selectedArchive, setSelectedArchive] = useState('');
+  const [destinataire, setDestinataire] = useState('');
+  const [messageEnvoi, setMessageEnvoi] = useState('');
+  const [envoiEnCours, setEnvoiEnCours] = useState(false);
 
   const canUpdate = can('administrative', 'update');
 
@@ -52,6 +55,20 @@ export default function CourrierDetail() {
       load();
     } catch (e) {
       toast.error(e.message);
+    }
+  };
+
+  const envoyer = async () => {
+    setEnvoiEnCours(true);
+    try {
+      const res = await post(`/administrative/courrier/${id}/envoyer`, { destinataire, message: messageEnvoi });
+      toast.success(`Envoyé à ${destinataire}${res.pieces_jointes ? ` (${res.pieces_jointes} pièce(s) jointe(s))` : ''}`);
+      setDestinataire('');
+      setMessageEnvoi('');
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setEnvoiEnCours(false);
     }
   };
 
@@ -111,6 +128,38 @@ export default function CourrierDetail() {
             <button className="btn-ghost" onClick={archiver} disabled={archives.length === 0}>Archiver</button>
           </div>
           {archives.length === 0 && <p className="mt-2 text-xs text-slate-400">Aucun dossier d'archive ouvert — créez-en un dans l'onglet Classement & Archivage.</p>}
+        </section>
+      )}
+
+      {courrier.sens === 'sortant' && canUpdate && (
+        <section className="card mb-6 p-5">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Envoyer par e-mail</h2>
+          <div className="space-y-3">
+            <div>
+              <label className="label">Destinataire</label>
+              <input
+                className="input"
+                type="email"
+                placeholder="destinataire@exemple.com"
+                value={destinataire}
+                onChange={(e) => setDestinataire(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label">Message (optionnel)</label>
+              <textarea
+                className="input"
+                rows={3}
+                placeholder="Veuillez trouver ci-joint le courrier mentionné en objet."
+                value={messageEnvoi}
+                onChange={(e) => setMessageEnvoi(e.target.value)}
+              />
+            </div>
+            <button className="btn-primary" onClick={envoyer} disabled={envoiEnCours || !destinataire.trim()}>
+              <Send size={16} /> {envoiEnCours ? 'Envoi…' : 'Envoyer'}
+            </button>
+            <p className="text-xs text-slate-400">Les pièces jointes du courrier ci-dessous sont automatiquement incluses en annexe.</p>
+          </div>
         </section>
       )}
 

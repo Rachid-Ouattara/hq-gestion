@@ -125,3 +125,38 @@ export async function sendEntretienInvitationEmail({ to, fullName, posteTitle, d
     html: entretienEmailHtml({ fullName, posteTitle, date, heureDebut, meetLink, mode }),
   });
 }
+
+function courrierEmailHtml({ numero, objet, message, senderName }) {
+  return `
+  <div style="background:#EAFBFC;padding:32px 16px;font-family:Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;">
+      <tr><td style="background:#0B1220;padding:24px 32px;">
+        <span style="color:#F5931D;font-weight:700;font-size:20px;">hq</span>
+        <span style="color:#ffffff;font-weight:700;font-size:20px;">Gestion</span>
+      </td></tr>
+      <tr><td style="padding:32px;">
+        <p style="color:#0B1220;font-size:15px;font-weight:700;margin:0 0 4px;">${objet}</p>
+        <p style="color:#8994AC;font-size:12px;margin:0 0 16px;">Courrier ${numero}</p>
+        <p style="color:#3A4356;font-size:14px;line-height:1.6;white-space:pre-line;margin:0 0 24px;">${message || 'Veuillez trouver ci-joint le courrier mentionné en objet.'}</p>
+        <p style="color:#8994AC;font-size:12px;line-height:1.6;margin:0;">Envoyé depuis HQ Gestion par ${senderName || 'un collaborateur Headquarters'}.</p>
+      </td></tr>
+    </table>
+  </div>`;
+}
+
+/** Envoi réel d'un courrier sortant avec ses pièces jointes en annexe — à la
+ * différence des e-mails de notification, l'envoi EST l'action demandée par
+ * l'utilisateur : on ne doit jamais échouer silencieusement si le SMTP n'est
+ * pas configuré, l'appelant doit le savoir immédiatement. */
+export async function sendCourrierEmail({ to, numero, objet, message, senderName, attachments }) {
+  if (!transporter) {
+    throw new Error("Service d'envoi d'e-mail non configuré (SMTP manquant côté serveur)");
+  }
+  await transporter.sendMail({
+    from: config.smtp.from,
+    to,
+    subject: `${objet} (${numero})`,
+    html: courrierEmailHtml({ numero, objet, message, senderName }),
+    attachments,
+  });
+}

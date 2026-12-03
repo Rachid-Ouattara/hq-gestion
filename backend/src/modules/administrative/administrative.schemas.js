@@ -20,6 +20,11 @@ export const courrierSchema = z.object({
   observations: optionalText,
 });
 
+export const courrierEnvoiSchema = z.object({
+  destinataire: z.string().trim().email('Adresse e-mail invalide'),
+  message: optionalText,
+});
+
 export const documentSchema = z.object({
   type_document: z.enum(['contrat', 'certificat', 'proces_verbal', 'attestation', 'autre']),
   titre: z.string().trim().min(2),
