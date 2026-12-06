@@ -19,11 +19,13 @@ export default function Devis() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState([]);
+  const [representations, setRepresentations] = useState([]);
   const [statutFilter, setStatutFilter] = useState('');
   const [open, setOpen] = useState(false);
   const [objet, setObjet] = useState('');
   const [clientId, setClientId] = useState('');
   const [validiteJours, setValiditeJours] = useState('30');
+  const [representationId, setRepresentationId] = useState('');
   const [lignes, setLignes] = useState([{ ...EMPTY_LINE }]);
 
   const canCreate = can('commercial', 'create');
@@ -34,11 +36,13 @@ export default function Devis() {
   };
   useEffect(() => { load(); }, [statutFilter]);
   useEffect(() => { get('/commercial/clients?is_active=true').then(setClients).catch(() => {}); }, []);
+  useEffect(() => { get('/settings/representations').then(setRepresentations).catch(() => {}); }, []);
 
   const resetForm = () => {
     setObjet('');
     setClientId('');
     setValiditeJours('30');
+    setRepresentationId('');
     setLignes([{ ...EMPTY_LINE }]);
   };
 
@@ -48,6 +52,7 @@ export default function Devis() {
         objet,
         client_id: clientId,
         validite_jours: Number(validiteJours),
+        representation_id: representationId || null,
         lignes: lignes.map((l) => ({ ...l, quantite: Number(l.quantite), prix_unitaire: Number(l.prix_unitaire) })),
       });
       resetForm();
@@ -110,6 +115,17 @@ export default function Devis() {
               <input className="input" type="number" min="1" value={validiteJours} onChange={(e) => setValiditeJours(e.target.value)} />
             </div>
           </div>
+          {representations.length > 1 && (
+            <div>
+              <label className="label">Représentation (pays d'émission)</label>
+              <select className="input" value={representationId} onChange={(e) => setRepresentationId(e.target.value)}>
+                <option value="">— Par défaut —</option>
+                {representations.map((r) => (
+                  <option key={r.id} value={r.id}>{r.pays}{r.est_defaut ? ' (par défaut)' : ''}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="label">Articles / services proposés</label>
             <LineItemsEditor lines={lignes} onChange={setLignes} priceLabel="Prix unitaire" priceKey="prix_unitaire" />

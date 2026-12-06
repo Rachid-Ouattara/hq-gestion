@@ -20,10 +20,12 @@ export default function Factures() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState([]);
+  const [representations, setRepresentations] = useState([]);
   const [open, setOpen] = useState(false);
   const [commandeId, setCommandeId] = useState('');
   const [clientId, setClientId] = useState('');
   const [echeance, setEcheance] = useState('');
+  const [representationId, setRepresentationId] = useState('');
   const [lignes, setLignes] = useState([{ ...EMPTY_LINE }]);
 
   const canCreate = can('commercial', 'create');
@@ -31,6 +33,7 @@ export default function Factures() {
   const load = () => get('/commercial/factures').then(setRows).catch((e) => toast.error(e.message)).finally(() => setLoading(false));
   useEffect(() => { load(); }, []);
   useEffect(() => { get('/commercial/clients?is_active=true').then(setClients).catch(() => {}); }, []);
+  useEffect(() => { get('/settings/representations').then(setRepresentations).catch(() => {}); }, []);
 
   const prefillFromCommande = useCallback(async (id) => {
     if (!id) return;
@@ -60,6 +63,7 @@ export default function Factures() {
     setCommandeId('');
     setClientId('');
     setEcheance('');
+    setRepresentationId('');
     setLignes([{ ...EMPTY_LINE }]);
   };
 
@@ -69,6 +73,7 @@ export default function Factures() {
         commande_id: commandeId || null,
         client_id: clientId,
         echeance: echeance || null,
+        representation_id: representationId || null,
         lignes: lignes.map((l) => ({ ...l, quantite: Number(l.quantite), prix_unitaire: Number(l.prix_unitaire) })),
       });
       resetForm();
@@ -120,6 +125,17 @@ export default function Factures() {
             <label className="label">Échéance</label>
             <input className="input" type="date" value={echeance} onChange={(e) => setEcheance(e.target.value)} />
           </div>
+          {representations.length > 1 && (
+            <div>
+              <label className="label">Représentation (pays d'émission)</label>
+              <select className="input" value={representationId} onChange={(e) => setRepresentationId(e.target.value)}>
+                <option value="">— Par défaut —</option>
+                {representations.map((r) => (
+                  <option key={r.id} value={r.id}>{r.pays}{r.est_defaut ? ' (par défaut)' : ''}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="label">Articles / services facturés</label>
             <LineItemsEditor lines={lignes} onChange={setLignes} priceLabel="Prix unitaire" priceKey="prix_unitaire" />

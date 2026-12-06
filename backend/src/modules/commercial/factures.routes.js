@@ -86,13 +86,18 @@ router.get(
       'SELECT * FROM commercial_factures_lignes WHERE facture_id = $1 ORDER BY created_at ASC',
       [req.params.id]
     );
-    const { rows: entrepriseRows } = await query('SELECT * FROM parametres_entreprise WHERE id = 1');
+    const { rows: representationRows } = await query(
+      `SELECT * FROM parametres_representations
+        WHERE id = COALESCE($1::uuid, (SELECT id FROM parametres_representations WHERE est_defaut = true))
+        LIMIT 1`,
+      [facture.representation_id]
+    );
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${facture.numero}.pdf"`);
     const doc = newDocument();
     doc.pipe(res);
-    drawLetterhead(doc, entrepriseRows[0], {
+    drawLetterhead(doc, representationRows[0] || {}, {
       titre: 'FACTURE',
       numero: facture.numero,
       date: new Date(facture.date_facture).toLocaleDateString('fr-FR'),
@@ -124,10 +129,10 @@ router.post(
       }
 
       const { rows } = await client.query(
-        `INSERT INTO commercial_factures (commande_id, client_id, date_facture, echeance, created_by)
-         VALUES ($1,$2,COALESCE($3, CURRENT_DATE),$4,$5)
+        `INSERT INTO commercial_factures (commande_id, client_id, date_facture, echeance, representation_id, created_by)
+         VALUES ($1,$2,COALESCE($3, CURRENT_DATE),$4,$5,$6)
          RETURNING *`,
-        [f.commande_id || null, f.client_id, f.date_facture || null, f.echeance || null, req.user.id]
+        [f.commande_id || null, f.client_id, f.date_facture || null, f.echeance || null, f.representation_id || null, req.user.id]
       );
       const factureId = rows[0].id;
       for (const l of f.lignes) {
@@ -172,9 +177,9 @@ router.patch(
       await client.query(
         `UPDATE commercial_factures SET
            client_id = COALESCE($2, client_id), date_facture = COALESCE($3, date_facture),
-           echeance = COALESCE($4, echeance), updated_at = now()
+           echeance = COALESCE($4, echeance), representation_id = COALESCE($5, representation_id), updated_at = now()
          WHERE id = $1`,
-        [req.params.id, f.client_id, f.date_facture, f.echeance]
+        [req.params.id, f.client_id, f.date_facture, f.echeance, f.representation_id]
       );
 
       if (f.lignes) {

@@ -73,13 +73,18 @@ router.get(
       'SELECT * FROM commercial_devis_lignes WHERE devis_id = $1 ORDER BY created_at ASC',
       [req.params.id]
     );
-    const { rows: entrepriseRows } = await query('SELECT * FROM parametres_entreprise WHERE id = 1');
+    const { rows: representationRows } = await query(
+      `SELECT * FROM parametres_representations
+        WHERE id = COALESCE($1::uuid, (SELECT id FROM parametres_representations WHERE est_defaut = true))
+        LIMIT 1`,
+      [devis.representation_id]
+    );
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${devis.numero}.pdf"`);
     const doc = newDocument();
     doc.pipe(res);
-    drawLetterhead(doc, entrepriseRows[0], {
+    drawLetterhead(doc, representationRows[0] || {}, {
       titre: 'PRO FORMA',
       numero: devis.numero,
       date: new Date(devis.date_devis).toLocaleDateString('fr-FR'),
@@ -104,10 +109,10 @@ router.post(
 
     const devis = await withTransaction(async (client) => {
       const { rows } = await client.query(
-        `INSERT INTO commercial_devis (objet, client_id, date_devis, validite_jours, created_by)
-         VALUES ($1,$2,COALESCE($3, CURRENT_DATE),$4,$5)
+        `INSERT INTO commercial_devis (objet, client_id, date_devis, validite_jours, representation_id, created_by)
+         VALUES ($1,$2,COALESCE($3, CURRENT_DATE),$4,$5,$6)
          RETURNING *`,
-        [d.objet, d.client_id, d.date_devis || null, d.validite_jours, req.user.id]
+        [d.objet, d.client_id, d.date_devis || null, d.validite_jours, d.representation_id || null, req.user.id]
       );
       const devisId = rows[0].id;
       for (const l of d.lignes) {
@@ -145,9 +150,9 @@ router.patch(
       if (current[0].statut !== 'brouillon') throw badRequest('Seul un devis en brouillon peut être modifié');
 
       await client.query(
-        `UPDATE commercial_devis SET objet=$2, client_id=$3, date_devis=COALESCE($4, date_devis), validite_jours=$5, updated_at=now()
+        `UPDATE commercial_devis SET objet=$2, client_id=$3, date_devis=COALESCE($4, date_devis), validite_jours=$5, representation_id=$6, updated_at=now()
          WHERE id = $1`,
-        [req.params.id, d.objet, d.client_id, d.date_devis || null, d.validite_jours]
+        [req.params.id, d.objet, d.client_id, d.date_devis || null, d.validite_jours, d.representation_id || null]
       );
       await client.query('DELETE FROM commercial_devis_lignes WHERE devis_id = $1', [req.params.id]);
       for (const l of d.lignes) {

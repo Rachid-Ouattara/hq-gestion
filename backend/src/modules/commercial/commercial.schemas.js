@@ -23,6 +23,7 @@ export const devisSchema = z.object({
   client_id: z.string().uuid(),
   date_devis: z.string().optional(),
   validite_jours: z.coerce.number().int().positive().default(30),
+  representation_id: z.string().uuid().optional().nullable(),
   lignes: z.array(ligneSchema).min(1),
 });
 
@@ -40,6 +41,7 @@ export const factureSchema = z.object({
   client_id: z.string().uuid(),
   date_facture: z.string().optional(),
   echeance: z.string().optional().nullable(),
+  representation_id: z.string().uuid().optional().nullable(),
   lignes: z.array(ligneSchema).min(1),
 });
 
