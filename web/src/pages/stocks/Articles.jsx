@@ -114,7 +114,7 @@ export default function Articles() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="label">Référence (SKU)</label>
-              <input className="input" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
+              <input className="input" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} placeholder="Laisser vide pour générer automatiquement" />
             </div>
             <div>
               <label className="label">Unité</label>
