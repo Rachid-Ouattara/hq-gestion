@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, BarChart3, LayoutGrid, List, Plus, Settings2 } from 'lucide-react';
+import { AlertTriangle, BarChart3, CalendarCog, LayoutGrid, List, Plus, Settings2 } from 'lucide-react';
 import { get, post, put } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
@@ -42,6 +42,11 @@ export default function Seances() {
   const [employesActifs, setEmployesActifs] = useState([]);
   const [domainesEmployeId, setDomainesEmployeId] = useState('');
   const [domainesSelection, setDomainesSelection] = useState([]);
+
+  const [genererOpen, setGenererOpen] = useState(false);
+  const [genererForm, setGenererForm] = useState({ from: '', to: '' });
+  const [genererEnCours, setGenererEnCours] = useState(false);
+  const [genererResultat, setGenererResultat] = useState(null);
 
   const canCreate = can('formation', 'create');
 
@@ -119,6 +124,21 @@ export default function Seances() {
       get('/formation/formateurs').then(setFormateurs).catch(() => {});
     } catch (e) {
       toast.error(e.message);
+    }
+  };
+
+  const genererPlanning = async () => {
+    setGenererEnCours(true);
+    setGenererResultat(null);
+    try {
+      const res = await post('/formation/emplois-du-temps/generer-planning', genererForm);
+      setGenererResultat(res);
+      toast.success(`${res.generees} séance(s) générée(s)`);
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setGenererEnCours(false);
     }
   };
 
@@ -201,6 +221,11 @@ export default function Seances() {
             <button className="btn-ghost" onClick={openDomaines}>
               <Settings2 size={18} /> Spécialités des formateurs
             </button>
+            {canCreate && (
+              <button className="btn-ghost" onClick={() => { setGenererResultat(null); setGenererOpen(true); }}>
+                <CalendarCog size={18} /> Générer le planning
+              </button>
+            )}
             {canCreate && (
               <button className="btn-primary" onClick={() => setOpen(true)}>
                 <Plus size={18} /> Nouvelle séance
@@ -342,6 +367,48 @@ export default function Seances() {
               </div>
               <button className="btn-primary w-full" onClick={saveDomaines}>Enregistrer</button>
             </>
+          )}
+        </div>
+      </SlideOver>
+
+      <SlideOver open={genererOpen} onClose={() => setGenererOpen(false)} title="Générer le planning">
+        <div className="space-y-3">
+          <p className="text-sm text-slate-500">
+            Crée automatiquement les séances calendaires à partir des emplois du temps actifs définis sur chaque classe, pour la période choisie. Les créneaux déjà générés ou en conflit sont ignorés.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Du</label>
+              <input className="input" type="date" value={genererForm.from} onChange={(e) => setGenererForm({ ...genererForm, from: e.target.value })} />
+            </div>
+            <div>
+              <label className="label">Au</label>
+              <input className="input" type="date" value={genererForm.to} onChange={(e) => setGenererForm({ ...genererForm, to: e.target.value })} />
+            </div>
+          </div>
+          <button
+            className="btn-primary w-full"
+            onClick={genererPlanning}
+            disabled={!genererForm.from || !genererForm.to || genererEnCours}
+          >
+            {genererEnCours ? 'Génération…' : 'Générer'}
+          </button>
+
+          {genererResultat && (
+            <div className="space-y-2 border-t border-slate-100 pt-3 text-sm">
+              <p className="text-emerald-700">{genererResultat.generees} séance(s) générée(s)</p>
+              <p className="text-slate-500">{genererResultat.deja_existantes} déjà existante(s) (ignorée·s)</p>
+              {genererResultat.conflits.length > 0 && (
+                <div className="rounded-lg bg-red-50 p-3 text-red-700">
+                  <p className="mb-1 font-medium">{genererResultat.conflits.length} conflit(s) détecté(s) :</p>
+                  <ul className="list-inside list-disc">
+                    {genererResultat.conflits.map((c, i) => (
+                      <li key={i}>{new Date(c.date_seance).toLocaleDateString('fr-FR')} — {c.raison}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </SlideOver>

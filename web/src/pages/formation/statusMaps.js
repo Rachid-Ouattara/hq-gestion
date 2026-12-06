@@ -35,6 +35,16 @@ export const DOMAINE_LABEL = {
   drone: 'Pilotage de drone',
 };
 
+export const JOUR_SEMAINE_LABEL = {
+  1: 'Lundi',
+  2: 'Mardi',
+  3: 'Mercredi',
+  4: 'Jeudi',
+  5: 'Vendredi',
+  6: 'Samedi',
+  7: 'Dimanche',
+};
+
 export const SEANCE_STATUT = {
   planifiee: { label: 'Planifiée', className: 'bg-hq-blue-light text-hq-blue' },
   realisee: { label: 'Réalisée', className: 'bg-emerald-50 text-emerald-700' },

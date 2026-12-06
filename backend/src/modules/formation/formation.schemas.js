@@ -82,6 +82,22 @@ export const rapportCoursSchema = z.object({
   chapitre_ids: z.array(z.string().uuid()).optional(),
 });
 
+export const emploiDuTempsSchema = z.object({
+  classe_id: z.string().uuid(),
+  domaine: z.enum(DOMAINES),
+  jour_semaine: z.coerce.number().int().min(1).max(7),
+  heure_debut: z.string(),
+  heure_fin: z.string(),
+  salle_id: z.string().uuid(),
+  formateur_id: z.string().uuid(),
+});
+
+export const genererPlanningSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  classe_id: z.string().uuid().optional(),
+});
+
 export const visiteSchema = z.object({
   ecole_id: z.string().uuid(),
   salle_id: z.string().uuid().optional().nullable(),
