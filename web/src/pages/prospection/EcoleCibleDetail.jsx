@@ -107,6 +107,10 @@ export default function EcoleCibleDetail() {
             <div><dt className="text-slate-400">E-mail</dt><dd className="text-slate-700">{ecole.contact_email || '—'}</dd></div>
           </dl>
           {ecole.notes && <p className="mt-3 text-sm text-slate-600">{ecole.notes}</p>}
+          <div className="mt-4 border-t border-slate-100 pt-4">
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Photos (enregistrement, repérage)</h3>
+            <AttachmentsPanel moduleCode="prospection" entityType="ecole_cible" entityId={id} canUpload canDelete />
+          </div>
         </section>
 
         <section className="card p-5">
