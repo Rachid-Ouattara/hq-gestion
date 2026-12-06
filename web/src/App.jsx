@@ -54,6 +54,7 @@ import RapportsActivite from './pages/rh/RapportsActivite.jsx';
 import Recrutement from './pages/rh/Recrutement.jsx';
 import PosteDetail from './pages/rh/PosteDetail.jsx';
 import CandidatDetail from './pages/rh/CandidatDetail.jsx';
+import Candidats from './pages/rh/Candidats.jsx';
 import EmployeDetail from './pages/rh/EmployeDetail.jsx';
 import Presences from './pages/rh/Presences.jsx';
 import CommercialLayout from './pages/commercial/CommercialLayout.jsx';
@@ -171,6 +172,7 @@ export default function App() {
               <Route path="rapports-activite" element={<RapportsActivite />} />
               <Route path="recrutement" element={<Recrutement />} />
               <Route path="recrutement/:id" element={<PosteDetail />} />
+              <Route path="candidats" element={<Candidats />} />
               <Route path="candidats/:id" element={<CandidatDetail />} />
               <Route path="presences" element={<Presences />} />
             </Route>

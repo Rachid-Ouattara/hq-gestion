@@ -12,6 +12,7 @@ const STAFF_TABS = [
   { to: 'evaluations', label: 'Évaluations' },
   { to: 'formations', label: 'Formation' },
   { to: 'recrutement', label: 'Recrutement' },
+  { to: 'candidats', label: 'Candidats' },
   { to: 'presences', label: 'Présences' },
 ];
 

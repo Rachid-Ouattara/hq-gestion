@@ -33,6 +33,10 @@ const SELECT_BASE = `
     JOIN rh_postes p ON p.id = c.poste_id
 `;
 
+// Liste cross-postes — sert de base de candidats consultable/recherchable
+// (par nom/e-mail), avec indicateur de CV joint (pieces_jointes générique,
+// aucune duplication de stockage) pour un accès direct sans ouvrir chaque
+// fiche candidat une par une.
 router.get(
   '/',
   requirePermission('rh', 'read'),
@@ -47,8 +51,23 @@ router.get(
       params.push(req.query.statut);
       where.push(`c.statut = $${params.length}`);
     }
+    if (req.query.q) {
+      params.push(`%${req.query.q}%`);
+      where.push(`(c.nom ILIKE $${params.length} OR c.prenom ILIKE $${params.length} OR c.email ILIKE $${params.length})`);
+    }
+    if (req.query.has_cv !== undefined) {
+      params.push(req.query.has_cv === 'true');
+      where.push(`(EXISTS (SELECT 1 FROM pieces_jointes pj WHERE pj.module_code = 'rh' AND pj.entity_type = 'candidat' AND pj.entity_id = c.id::text)) = $${params.length}`);
+    }
     const { rows } = await query(
-      `${SELECT_BASE} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY c.created_at DESC`,
+      `SELECT base.*, cv.id AS cv_id, cv.nom_original AS cv_nom_original
+         FROM (${SELECT_BASE} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}) base
+         LEFT JOIN LATERAL (
+           SELECT pj.id, pj.nom_original FROM pieces_jointes pj
+            WHERE pj.module_code = 'rh' AND pj.entity_type = 'candidat' AND pj.entity_id = base.id::text
+            ORDER BY pj.created_at DESC LIMIT 1
+         ) cv ON true
+        ORDER BY base.created_at DESC`,
       params
     );
     res.json(rows);
