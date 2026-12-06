@@ -63,10 +63,10 @@ router.post(
     if (!parsed.success) throw badRequest('Champs invalides (nom et ville requis)');
     const e = parsed.data;
     const { rows } = await query(
-      `INSERT INTO formation_ecoles (nom, ville, adresse, contact_nom, contact_telephone, contact_email, date_debut_partenariat, notes, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      `INSERT INTO formation_ecoles (nom, ville, pays, adresse, contact_nom, contact_telephone, contact_email, date_debut_partenariat, notes, created_by)
+       VALUES ($1,$2,COALESCE($3, 'Burkina Faso'),$4,$5,$6,$7,$8,$9,$10)
        RETURNING *`,
-      [e.nom, e.ville, e.adresse || null, e.contact_nom || null, e.contact_telephone || null, e.contact_email || null, e.date_debut_partenariat || null, e.notes || null, req.user.id]
+      [e.nom, e.ville, e.pays || null, e.adresse || null, e.contact_nom || null, e.contact_telephone || null, e.contact_email || null, e.date_debut_partenariat || null, e.notes || null, req.user.id]
     );
     await logAudit({ userId: req.user.id, action: 'create', moduleCode: 'formation', entityType: 'ecole', entityId: rows[0].id, ip: req.ip });
     res.status(201).json(rows[0]);
@@ -82,12 +82,12 @@ router.patch(
     const e = parsed.data;
     const { rows } = await query(
       `UPDATE formation_ecoles SET
-         nom = COALESCE($2, nom), ville = COALESCE($3, ville), adresse = COALESCE($4, adresse),
-         contact_nom = COALESCE($5, contact_nom), contact_telephone = COALESCE($6, contact_telephone),
-         contact_email = COALESCE($7, contact_email), date_debut_partenariat = COALESCE($8, date_debut_partenariat),
-         notes = COALESCE($9, notes), updated_at = now()
+         nom = COALESCE($2, nom), ville = COALESCE($3, ville), pays = COALESCE($4, pays), adresse = COALESCE($5, adresse),
+         contact_nom = COALESCE($6, contact_nom), contact_telephone = COALESCE($7, contact_telephone),
+         contact_email = COALESCE($8, contact_email), date_debut_partenariat = COALESCE($9, date_debut_partenariat),
+         notes = COALESCE($10, notes), updated_at = now()
        WHERE id = $1 RETURNING *`,
-      [req.params.id, e.nom, e.ville, e.adresse, e.contact_nom, e.contact_telephone, e.contact_email, e.date_debut_partenariat, e.notes]
+      [req.params.id, e.nom, e.ville, e.pays, e.adresse, e.contact_nom, e.contact_telephone, e.contact_email, e.date_debut_partenariat, e.notes]
     );
     if (!rows[0]) throw notFound('École introuvable');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'formation', entityType: 'ecole', entityId: rows[0].id, ip: req.ip });

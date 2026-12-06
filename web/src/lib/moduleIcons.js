@@ -10,6 +10,7 @@ import {
   Target,
   FileText,
   LayoutGrid,
+  Truck,
 } from 'lucide-react';
 
 const map = {
@@ -23,6 +24,7 @@ const map = {
   'graduation-cap': GraduationCap,
   target: Target,
   'file-text': FileText,
+  truck: Truck,
 };
 
 export function moduleIcon(name) {

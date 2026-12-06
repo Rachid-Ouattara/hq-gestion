@@ -154,6 +154,22 @@ export const MODULES = [
       'Écoles ciblées',
     ],
   },
+  {
+    // Vue consolidée, cross-écoles, des équipements déployés — réutilise
+    // les données déjà suivies par le module Formation (formation_equipements)
+    // sans les dupliquer ; la gestion détaillée par salle reste dans
+    // Formation, inchangée.
+    code: 'logistique',
+    name: 'Logistique',
+    color: '#0ea5e9',
+    icon: 'truck',
+    sort_order: 10,
+    features: [
+      'Équipements déployés',
+      'Suivi par pays',
+      'Historique de maintenance',
+    ],
+  },
 ];
 
 export const MODULE_CODES = MODULES.map((m) => m.code);

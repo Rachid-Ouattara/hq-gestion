@@ -100,6 +100,9 @@ import Campagnes from './pages/prospection/Campagnes.jsx';
 import CampagneDetail from './pages/prospection/CampagneDetail.jsx';
 import EcolesCibles from './pages/prospection/EcolesCibles.jsx';
 import EcoleCibleDetail from './pages/prospection/EcoleCibleDetail.jsx';
+import LogistiqueLayout from './pages/logistique/LogistiqueLayout.jsx';
+import LogistiqueApercu from './pages/logistique/Apercu.jsx';
+import LogistiqueEquipements from './pages/logistique/Equipements.jsx';
 import ProspectionRapports from './pages/prospection/Rapports.jsx';
 
 export default function App() {
@@ -214,6 +217,10 @@ export default function App() {
               <Route path="campagnes/:id" element={<CampagneDetail />} />
               <Route path="ecoles-cibles" element={<EcolesCibles />} />
               <Route path="ecoles-cibles/:id" element={<EcoleCibleDetail />} />
+            </Route>
+            <Route path="modules/logistique" element={<LogistiqueLayout />}>
+              <Route index element={<LogistiqueApercu />} />
+              <Route path="equipements" element={<LogistiqueEquipements />} />
             </Route>
             <Route path="modules/rapports" element={<RapportsLayout />}>
               <Route path="cours" element={<RapportsCours />} />

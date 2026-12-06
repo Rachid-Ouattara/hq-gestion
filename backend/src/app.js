@@ -22,6 +22,7 @@ import financeRoutes from './modules/finance/index.js';
 import commercialRoutes from './modules/commercial/index.js';
 import formationRoutes from './modules/formation/index.js';
 import prospectionRoutes from './modules/prospection/index.js';
+import logistiqueRoutes from './modules/logistique/index.js';
 
 export function createApp() {
   const app = express();
@@ -54,6 +55,7 @@ export function createApp() {
   app.use('/api/commercial', commercialRoutes);
   app.use('/api/formation', formationRoutes);
   app.use('/api/prospection', prospectionRoutes);
+  app.use('/api/logistique', logistiqueRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

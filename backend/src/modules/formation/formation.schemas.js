@@ -6,6 +6,7 @@ const DOMAINES = ['ia', 'informatique', 'robotique', 'drone'];
 export const ecoleSchema = z.object({
   nom: z.string().trim().min(2),
   ville: z.string().trim().min(2),
+  pays: z.string().trim().min(2).optional(),
   adresse: optionalText,
   contact_nom: optionalText,
   contact_telephone: optionalText,
