@@ -16,6 +16,7 @@ import entitesRouter from './entites.routes.js';
 import sitesRouter from './sites.routes.js';
 import postesReferentielRouter from './postesReferentiel.routes.js';
 import interimsRouter from './interims.routes.js';
+import modelesContratsRouter from './modelesContrats.routes.js';
 
 const router = Router();
 router.use(authenticate);
@@ -36,5 +37,6 @@ router.use('/entites', entitesRouter);
 router.use('/sites', sitesRouter);
 router.use('/postes-referentiel', postesReferentielRouter);
 router.use('/interims', interimsRouter);
+router.use('/modeles-contrats', modelesContratsRouter);
 
 export default router;

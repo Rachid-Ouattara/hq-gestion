@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera } from 'lucide-react';
-import { get, tokens, uploadFile } from '../../lib/api.js';
+import { Camera, Download } from 'lucide-react';
+import { get, downloadFile, tokens, uploadFile } from '../../lib/api.js';
 import { useToast } from '../../lib/toast.jsx';
 import DetailSkeleton from '../../components/DetailSkeleton.jsx';
 import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
-import { TYPE_CONTRAT_LABEL } from './statusMaps.js';
+import StatusBadge from '../../components/StatusBadge.jsx';
+import { TYPE_CONTRAT_LABEL, CONTRAT_STATUT } from './statusMaps.js';
 
 export default function MonDossier() {
   const toast = useToast();
@@ -13,12 +14,22 @@ export default function MonDossier() {
   const [photoUrl, setPhotoUrl] = useState(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const fileInputRef = useRef(null);
+  const [contrats, setContrats] = useState([]);
 
   const load = useCallback(() => {
     get('/rh/employes/me').then(setMe).catch((e) => setError(e.message));
+    get('/rh/contrats/mes-contrats').then(setContrats).catch(() => {});
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  const telechargerContratPdf = async (contrat) => {
+    try {
+      await downloadFile(`/rh/contrats/mes-contrats/${contrat.id}/pdf`, `${contrat.numero}.pdf`);
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
 
   useEffect(() => {
     if (!me?.photo_chemin) { setPhotoUrl(null); return; }
@@ -98,6 +109,30 @@ export default function MonDossier() {
           </dl>
         </section>
       </div>
+
+      <section className="card mt-6 p-5">
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Mes contrats</h2>
+        <div className="divide-y divide-slate-100">
+          {contrats.map((c) => (
+            <div key={c.id} className="flex items-center justify-between gap-3 py-3">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium text-slate-700">{c.numero}</span>
+                <span className="text-xs text-slate-400">{TYPE_CONTRAT_LABEL[c.type_contrat]}</span>
+                <StatusBadge status={c.statut} map={CONTRAT_STATUT} />
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-slate-400">
+                  {new Date(c.date_debut).toLocaleDateString('fr-FR')} → {c.date_fin ? new Date(c.date_fin).toLocaleDateString('fr-FR') : 'indéterminée'}
+                </span>
+                <button className="btn-ghost !py-1.5 text-xs" onClick={() => telechargerContratPdf(c)}>
+                  <Download size={13} /> PDF
+                </button>
+              </div>
+            </div>
+          ))}
+          {contrats.length === 0 && <p className="py-6 text-center text-sm text-slate-400">Aucun contrat enregistré.</p>}
+        </div>
+      </section>
 
       <div className="mt-6">
         <AttachmentsPanel moduleCode="rh" entityType="employe" entityId={me.id} canUpload canDelete={false} />

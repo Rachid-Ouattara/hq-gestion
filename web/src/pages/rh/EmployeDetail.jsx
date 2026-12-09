@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Camera, ChevronDown, ChevronUp, LogOut, Pencil, Plus, RefreshCw } from 'lucide-react';
-import { get, patch, post, tokens, uploadFile } from '../../lib/api.js';
+import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, ChevronDown, ChevronUp, Download, FileEdit, LogOut, Pencil, Plus, RefreshCw, XCircle } from 'lucide-react';
+import { get, patch, post, downloadFile, tokens, uploadFile } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import DetailSkeleton from '../../components/DetailSkeleton.jsx';
@@ -11,9 +11,11 @@ import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
 import {
   CONTRAT_STATUT, EMPLOYE_STATUT, TYPE_CONTRAT_LABEL, SEXE_LABEL, TYPE_PIECE_LABEL,
   SITUATION_MATRIMONIALE_LABEL, MODE_PAIEMENT_LABEL, DOCUMENT_EMPLOYE_CATEGORIES,
+  AVENANT_TYPE_LABEL, PERIODE_ESSAI_STATUT,
 } from './statusMaps.js';
 
-const EMPTY_CONTRAT = { type_contrat: 'cdi', poste: '', date_debut: '', date_fin: '', salaire_base: '0', notes: '' };
+const EMPTY_CONTRAT = { type_contrat: 'cdi', poste: '', date_debut: '', date_fin: '', motif: '', salaire_base: '0', notes: '' };
+const EMPTY_AVENANT = { type_modification: 'salaire', nouvelle_valeur: '', date_effet: '', motif: '' };
 
 export default function EmployeDetail() {
   const { id } = useParams();
@@ -38,6 +40,13 @@ export default function EmployeDetail() {
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState(null);
 
+  const [avenantsParContrat, setAvenantsParContrat] = useState({});
+  const [avenantOpen, setAvenantOpen] = useState(false);
+  const [avenantContratId, setAvenantContratId] = useState(null);
+  const [avenantForm, setAvenantForm] = useState(EMPTY_AVENANT);
+  const [renouvellementInfo, setRenouvellementInfo] = useState(null);
+  const [sites, setSites] = useState([]);
+
   const canCreate = can('rh', 'create');
   const canUpdate = can('rh', 'update');
 
@@ -49,6 +58,7 @@ export default function EmployeDetail() {
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { get('/rh/sites?is_active=true').then(setSites).catch(() => {}); }, []);
 
   useEffect(() => {
     if (!employe?.photo_chemin) { setPhotoUrl(null); return; }
@@ -92,17 +102,25 @@ export default function EmployeDetail() {
     setOpen(true);
   };
 
-  const ouvrirRenouvellement = (contrat) => {
+  const ouvrirRenouvellement = async (contrat) => {
     setIsRenewal(contrat.id);
     setForm({
       type_contrat: contrat.type_contrat,
       poste: contrat.poste || '',
       date_debut: '',
       date_fin: '',
+      motif: '',
       salaire_base: String(contrat.salaire_base),
       notes: '',
     });
+    setRenouvellementInfo(null);
     setOpen(true);
+    try {
+      const info = await get(`/rh/contrats/${contrat.id}/renouvellement-info`);
+      setRenouvellementInfo(info);
+    } catch (e) {
+      toast.error(e.message);
+    }
   };
 
   const submitContrat = async () => {
@@ -125,6 +143,72 @@ export default function EmployeDetail() {
     try {
       await patch(`/rh/contrats/${contratId}/statut`, { statut });
       toast.success('Mis à jour');
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+
+  const telechargerContratPdf = async (contrat) => {
+    try {
+      await downloadFile(`/rh/contrats/${contrat.id}/pdf`, `${contrat.numero}.pdf`);
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+
+  const toggleSignature = async (contrat) => {
+    try {
+      await patch(`/rh/contrats/${contrat.id}/signature`, { signe: !contrat.signe });
+      toast.success('Mis à jour');
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+
+  const confirmerPeriodeEssai = async (contratId) => {
+    try {
+      await post(`/rh/contrats/${contratId}/periode-essai/confirmer`, {});
+      toast.success("Période d'essai confirmée");
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+
+  const romprePeriodeEssai = async (contratId) => {
+    if (!window.confirm("Rompre la période d'essai ?")) return;
+    try {
+      await post(`/rh/contrats/${contratId}/periode-essai/rompre`, {});
+      toast.success("Période d'essai rompue");
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+
+  const chargerAvenants = async (contratId) => {
+    try {
+      const rows = await get(`/rh/contrats/${contratId}/avenants`);
+      setAvenantsParContrat((cur) => ({ ...cur, [contratId]: rows }));
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+
+  const ouvrirAvenant = (contratId) => {
+    setAvenantContratId(contratId);
+    setAvenantForm(EMPTY_AVENANT);
+    setAvenantOpen(true);
+  };
+
+  const submitAvenant = async () => {
+    try {
+      await post(`/rh/contrats/${avenantContratId}/avenants`, avenantForm);
+      setAvenantOpen(false);
+      toast.success('Enregistré');
+      chargerAvenants(avenantContratId);
       load();
     } catch (e) {
       toast.error(e.message);
@@ -328,7 +412,14 @@ export default function EmployeDetail() {
             const isExpanded = expandedId === c.id;
             return (
               <div key={c.id}>
-                <button className="flex w-full items-center justify-between gap-3 py-3 text-left" onClick={() => setExpandedId(isExpanded ? null : c.id)}>
+                <button
+                  className="flex w-full items-center justify-between gap-3 py-3 text-left"
+                  onClick={() => {
+                    const next = isExpanded ? null : c.id;
+                    setExpandedId(next);
+                    if (next && !avenantsParContrat[next]) chargerAvenants(next);
+                  }}
+                >
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-slate-700">{c.numero}</span>
                     <span className="text-xs text-slate-400">{TYPE_CONTRAT_LABEL[c.type_contrat]}</span>
@@ -350,6 +441,30 @@ export default function EmployeDetail() {
                   <div className="pb-4 pl-1">
                     <p className="mb-2 text-sm text-slate-600">Salaire de base : {Number(c.salaire_base).toLocaleString('fr-FR')}</p>
                     {c.notes && <p className="mb-2 text-sm text-slate-600">{c.notes}</p>}
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                      <button className="btn-ghost !py-1.5 text-xs" onClick={() => telechargerContratPdf(c)}>
+                        <Download size={13} /> PDF
+                      </button>
+                      {canCreate && (
+                        <button className="btn-ghost !py-1.5 text-xs" onClick={() => toggleSignature(c)}>
+                          {c.signe ? <CheckCircle2 size={13} className="text-emerald-600" /> : <XCircle size={13} className="text-slate-400" />}
+                          {c.signe ? 'Signé' : 'Non signé'}
+                        </button>
+                      )}
+                      {c.periode_essai_statut && (
+                        <StatusBadge status={c.periode_essai_statut} map={PERIODE_ESSAI_STATUT} />
+                      )}
+                      {c.periode_essai_statut === 'en_cours' && canCreate && (
+                        <>
+                          <button className="btn-ghost !py-1.5 text-xs" onClick={() => confirmerPeriodeEssai(c.id)}>
+                            Confirmer la période d'essai
+                          </button>
+                          <button className="btn-ghost !py-1.5 text-xs text-red-600" onClick={() => romprePeriodeEssai(c.id)}>
+                            Rompre
+                          </button>
+                        </>
+                      )}
+                    </div>
                     {c.statut === 'actif' && canCreate && (
                       <div className="mb-3 flex gap-2">
                         <button className="btn-accent !py-1.5 text-xs" onClick={() => ouvrirRenouvellement(c)}>
@@ -360,6 +475,31 @@ export default function EmployeDetail() {
                         </button>
                       </div>
                     )}
+                    <div className="mb-3">
+                      <div className="mb-1 flex items-center justify-between">
+                        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Avenants</h3>
+                        {canCreate && (
+                          <button className="btn-ghost !py-1 text-xs" onClick={() => ouvrirAvenant(c.id)}>
+                            <FileEdit size={12} /> Nouvel avenant
+                          </button>
+                        )}
+                      </div>
+                      {(avenantsParContrat[c.id] || []).length === 0 && (
+                        <p className="text-xs text-slate-400">Aucun avenant.</p>
+                      )}
+                      <ul className="space-y-1">
+                        {(avenantsParContrat[c.id] || []).map((a) => (
+                          <li key={a.id} className="flex items-center justify-between gap-2 text-xs text-slate-600">
+                            <span>
+                              {a.numero} — {AVENANT_TYPE_LABEL[a.type_modification]} : {a.ancienne_valeur} → {a.nouvelle_valeur}
+                            </span>
+                            <span className="text-slate-400">
+                              {new Date(a.date_effet).toLocaleDateString('fr-FR')} {a.applique ? '(appliqué)' : '(à venir)'}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                     <AttachmentsPanel moduleCode="rh" entityType="contrat" entityId={c.id} />
                   </div>
                 )}
@@ -446,6 +586,25 @@ export default function EmployeDetail() {
 
       <SlideOver open={open} onClose={() => setOpen(false)} title={isRenewal ? 'Renouveler le contrat' : 'Nouveau contrat'}>
         <div className="space-y-3">
+          {isRenewal && (
+            <div className="rounded-md bg-slate-50 p-3 text-xs text-slate-600">
+              {renouvellementInfo ? (
+                <>
+                  <p>
+                    Renouvellements : {renouvellementInfo.nombre_renouvellements}/{renouvellementInfo.limite_renouvellements} ·
+                    {' '}Durée cumulée : {renouvellementInfo.duree_cumulee_mois}/{renouvellementInfo.limite_duree_mois} mois
+                  </p>
+                  {renouvellementInfo.limite_atteinte && (
+                    <p className="mt-1 flex items-center gap-1 font-medium text-red-600">
+                      <AlertTriangle size={12} /> Limite légale atteinte — envisager une transformation en CDI.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p>Chargement des informations de renouvellement…</p>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="label">Type de contrat</label>
@@ -470,6 +629,12 @@ export default function EmployeDetail() {
               <input className="input" type="date" value={form.date_fin} onChange={(e) => setForm({ ...form, date_fin: e.target.value })} />
             </div>
           </div>
+          {form.type_contrat === 'cdd' && (
+            <div>
+              <label className="label">Motif du CDD</label>
+              <input className="input" value={form.motif} onChange={(e) => setForm({ ...form, motif: e.target.value })} />
+            </div>
+          )}
           <div>
             <label className="label">Salaire de base</label>
             <input className="input" type="number" min="0" value={form.salaire_base} onChange={(e) => setForm({ ...form, salaire_base: e.target.value })} />
@@ -480,6 +645,47 @@ export default function EmployeDetail() {
           </div>
           <button className="btn-primary w-full" onClick={submitContrat} disabled={!form.date_debut}>
             {isRenewal ? 'Renouveler' : 'Enregistrer'}
+          </button>
+        </div>
+      </SlideOver>
+
+      <SlideOver open={avenantOpen} onClose={() => setAvenantOpen(false)} title="Nouvel avenant">
+        <div className="space-y-3">
+          <div>
+            <label className="label">Type de modification</label>
+            <select className="input" value={avenantForm.type_modification} onChange={(e) => setAvenantForm({ ...avenantForm, type_modification: e.target.value, nouvelle_valeur: '' })}>
+              {Object.entries(AVENANT_TYPE_LABEL).map(([code, label]) => (
+                <option key={code} value={code}>{label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label">Nouvelle valeur</label>
+            {avenantForm.type_modification === 'salaire' ? (
+              <input className="input" type="number" min="0" value={avenantForm.nouvelle_valeur} onChange={(e) => setAvenantForm({ ...avenantForm, nouvelle_valeur: e.target.value })} />
+            ) : avenantForm.type_modification === 'duree' ? (
+              <input className="input" type="date" value={avenantForm.nouvelle_valeur} onChange={(e) => setAvenantForm({ ...avenantForm, nouvelle_valeur: e.target.value })} />
+            ) : avenantForm.type_modification === 'lieu' ? (
+              <select className="input" value={avenantForm.nouvelle_valeur} onChange={(e) => setAvenantForm({ ...avenantForm, nouvelle_valeur: e.target.value })}>
+                <option value="">Sélectionner un site</option>
+                {sites.map((s) => (
+                  <option key={s.id} value={s.id}>{s.nom}</option>
+                ))}
+              </select>
+            ) : (
+              <input className="input" value={avenantForm.nouvelle_valeur} onChange={(e) => setAvenantForm({ ...avenantForm, nouvelle_valeur: e.target.value })} />
+            )}
+          </div>
+          <div>
+            <label className="label">Date d'effet</label>
+            <input className="input" type="date" value={avenantForm.date_effet} onChange={(e) => setAvenantForm({ ...avenantForm, date_effet: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Motif</label>
+            <textarea className="input" rows={2} value={avenantForm.motif} onChange={(e) => setAvenantForm({ ...avenantForm, motif: e.target.value })} />
+          </div>
+          <button className="btn-primary w-full" onClick={submitAvenant} disabled={!avenantForm.nouvelle_valeur || !avenantForm.date_effet}>
+            Enregistrer
           </button>
         </div>
       </SlideOver>

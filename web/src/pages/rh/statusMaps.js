@@ -8,6 +8,19 @@ export const EMPLOYE_STATUT = {
 
 export const SEXE_LABEL = { m: 'Masculin', f: 'Féminin' };
 
+export const AVENANT_TYPE_LABEL = {
+  salaire: 'Salaire',
+  poste: 'Poste',
+  duree: 'Durée (date de fin)',
+  lieu: 'Lieu (site)',
+};
+
+export const PERIODE_ESSAI_STATUT = {
+  en_cours: { label: "Période d'essai en cours", className: 'bg-hq-blue-light text-hq-blue' },
+  confirmee: { label: "Période d'essai confirmée", className: 'bg-emerald-50 text-emerald-700' },
+  rompue: { label: "Période d'essai rompue", className: 'bg-red-50 text-red-600' },
+};
+
 export const TYPE_PIECE_LABEL = { cnib: 'CNIB', passeport: 'Passeport' };
 
 export const SITUATION_MATRIMONIALE_LABEL = {

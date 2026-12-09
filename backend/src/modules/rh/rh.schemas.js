@@ -169,10 +169,23 @@ export const embaucherSchema = z.object({
 export const contratSchema = z.object({
   type_contrat: z.enum(['cdi', 'cdd', 'stage', 'consultant']),
   poste: optionalText,
+  site_id: optionalUuid,
   date_debut: z.string(),
   date_fin: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional().nullable()),
+  motif: optionalText,
   salaire_base: z.coerce.number().min(0).optional(),
   notes: optionalText,
+});
+
+export const avenantSchema = z.object({
+  type_modification: z.enum(['salaire', 'poste', 'duree', 'lieu']),
+  nouvelle_valeur: z.string().trim().min(1),
+  date_effet: z.string(),
+  motif: optionalText,
+});
+
+export const modeleContratSchema = z.object({
+  corps: z.string().trim().min(1),
 });
 
 export const parametresPointageSchema = z.object({

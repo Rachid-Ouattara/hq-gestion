@@ -2,22 +2,43 @@ import cron from 'node-cron';
 import { withTransaction } from '../db/pool.js';
 import { notifyRole, notifyUser } from '../lib/notifications.js';
 
-/** Échéance de contrat à J-7 exactement — pas de répétition, pas de colonne de suivi
- * nécessaire puisque la fenêtre d'égalité ne se déclenche qu'un seul jour. */
+/** Échéance de CDD à J-30 exactement (US-CTR-06) — pas de répétition, pas de
+ * colonne de suivi nécessaire puisque la fenêtre d'égalité ne se déclenche
+ * qu'un seul jour. */
 async function alertContratsEcheance(client) {
   const { rows } = await client.query(
     `SELECT c.numero, c.employe_id, e.nom, e.prenom
        FROM rh_contrats c JOIN rh_employes e ON e.id = c.employe_id
-      WHERE c.statut = 'actif' AND c.date_fin = CURRENT_DATE + INTERVAL '7 days'`
+      WHERE c.statut = 'actif' AND c.date_fin = CURRENT_DATE + INTERVAL '30 days'`
   );
   for (const c of rows) {
     await notifyRole(client, {
       roleCode: 'direction',
       titre: 'Contrat arrivant à échéance',
-      message: `Le contrat ${c.numero} de ${c.prenom} ${c.nom} arrive à échéance dans 7 jours.`,
+      message: `Le contrat ${c.numero} de ${c.prenom} ${c.nom} arrive à échéance dans 30 jours.`,
       moduleCode: 'rh',
       entityType: 'contrat',
       // Pas de page de détail dédiée aux contrats : l'historique se consulte sur la fiche employé.
+      entityId: c.employe_id,
+      critique: true,
+    });
+  }
+}
+
+/** Échéance de période d'essai à J-30 (US-CTR-06). */
+async function alertPeriodeEssaiEcheance(client) {
+  const { rows } = await client.query(
+    `SELECT c.numero, c.employe_id, e.nom, e.prenom
+       FROM rh_contrats c JOIN rh_employes e ON e.id = c.employe_id
+      WHERE c.periode_essai_statut = 'en_cours' AND c.periode_essai_fin = CURRENT_DATE + INTERVAL '30 days'`
+  );
+  for (const c of rows) {
+    await notifyRole(client, {
+      roleCode: 'direction',
+      titre: "Période d'essai arrivant à échéance",
+      message: `La période d'essai du contrat ${c.numero} de ${c.prenom} ${c.nom} arrive à échéance dans 30 jours.`,
+      moduleCode: 'rh',
+      entityType: 'contrat',
       entityId: c.employe_id,
       critique: true,
     });
@@ -107,6 +128,7 @@ async function alertPiecesExpirantes(client) {
 
 async function runDailyChecks() {
   await withTransaction(alertContratsEcheance);
+  await withTransaction(alertPeriodeEssaiEcheance);
   await withTransaction(alertEntretiensDemain);
   await withTransaction(alertCongesEnAttente);
   await withTransaction(alertChecklistsIncompletes);

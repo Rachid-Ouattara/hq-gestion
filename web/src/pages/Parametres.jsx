@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Building2, Globe2, Plus, Star } from 'lucide-react';
+import { Building2, FileText, Globe2, Plus, Star } from 'lucide-react';
 import { get, patch, post, del } from '../lib/api.js';
 import { useToast } from '../lib/toast.jsx';
 import DataTable from '../components/DataTable.jsx';
@@ -7,6 +7,7 @@ import SlideOver from '../components/SlideOver.jsx';
 
 const EMPTY_FORM = { nom_legal: '', adresse: '', telephone: '', email: '', numero_fiscal: '' };
 const EMPTY_REP_FORM = { pays: '', nom_legal: '', adresse: '', telephone: '', email: '', numero_fiscal: '' };
+const TYPE_CONTRAT_LABEL = { cdi: 'CDI', cdd: 'CDD', stage: 'Stage', consultant: 'Consultant' };
 
 export default function Parametres() {
   const toast = useToast();
@@ -18,6 +19,10 @@ export default function Parametres() {
   const [repLoading, setRepLoading] = useState(true);
   const [repOpen, setRepOpen] = useState(false);
   const [repForm, setRepForm] = useState(EMPTY_REP_FORM);
+
+  const [modeles, setModeles] = useState([]);
+  const [modelesLoading, setModelesLoading] = useState(true);
+  const [savingModele, setSavingModele] = useState(null);
 
   useEffect(() => {
     get('/settings/entreprise')
@@ -37,6 +42,28 @@ export default function Parametres() {
     get('/settings/representations').then(setRepresentations).catch((e) => toast.error(e.message)).finally(() => setRepLoading(false));
   };
   useEffect(() => { loadRepresentations(); }, []);
+
+  useEffect(() => {
+    get('/rh/modeles-contrats').then(setModeles).catch((e) => toast.error(e.message)).finally(() => setModelesLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const modifierModele = (type_contrat, corps) => {
+    setModeles((cur) => cur.map((m) => (m.type_contrat === type_contrat ? { ...m, corps } : m)));
+  };
+
+  const enregistrerModele = async (type_contrat) => {
+    const modele = modeles.find((m) => m.type_contrat === type_contrat);
+    setSavingModele(type_contrat);
+    try {
+      await patch(`/rh/modeles-contrats/${type_contrat}`, { corps: modele.corps });
+      toast.success('Modèle enregistré');
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setSavingModele(null);
+    }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -175,6 +202,41 @@ export default function Parametres() {
         </header>
 
         <DataTable columns={repColumns} rows={representations} loading={repLoading} emptyLabel="Aucune représentation enregistrée." />
+      </div>
+
+      <div>
+        <header className="mb-6 flex items-center gap-3">
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-slate-700">
+            <FileText size={20} className="text-white" />
+          </span>
+          <div>
+            <h2 className="text-xl font-semibold text-hq-blue">Modèles de contrats</h2>
+            <p className="text-sm text-slate-500">Corps du contrat généré en PDF, avec champs de fusion {'{{placeholder}}'} (nom, prenom, matricule, poste, entite, site_mention, date_debut, date_fin, date_fin_mention, motif, salaire_base, date_jour).</p>
+          </div>
+        </header>
+
+        {!modelesLoading && (
+          <div className="space-y-4">
+            {modeles.map((m) => (
+              <div key={m.type_contrat} className="card space-y-2 p-5">
+                <label className="label">{TYPE_CONTRAT_LABEL[m.type_contrat] || m.type_contrat}</label>
+                <textarea
+                  className="input font-mono text-xs"
+                  rows={8}
+                  value={m.corps}
+                  onChange={(e) => modifierModele(m.type_contrat, e.target.value)}
+                />
+                <button
+                  className="btn-primary"
+                  onClick={() => enregistrerModele(m.type_contrat)}
+                  disabled={savingModele === m.type_contrat}
+                >
+                  {savingModele === m.type_contrat ? 'Enregistrement…' : 'Enregistrer'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <SlideOver open={repOpen} onClose={() => setRepOpen(false)} title="Nouvelle représentation">

@@ -1,5 +1,6 @@
 import cron from 'node-cron';
 import { withTransaction } from '../db/pool.js';
+import { appliquerAvenant } from '../modules/rh/contrats.routes.js';
 
 // Liste fermée des champs pouvant porter une date d'effet (RG-GEN-01) —
 // whitelist volontaire : le nom de colonne interpolé dans l'UPDATE ne doit
@@ -23,13 +24,28 @@ async function appliquerChangementsEffectifs(client) {
   }
 }
 
+/** Applique les avenants de contrat dont la date d'effet est atteinte. */
+async function appliquerAvenantsEffectifs(client) {
+  const { rows } = await client.query(
+    `SELECT * FROM rh_contrats_avenants WHERE applique = false AND date_effet <= CURRENT_DATE`
+  );
+  for (const a of rows) {
+    await appliquerAvenant(client, a);
+    await client.query('UPDATE rh_contrats_avenants SET applique = true WHERE id = $1', [a.id]);
+  }
+}
+
 export function registerRhEffectiveDatedJob() {
   cron.schedule('10 0 * * *', () => {
     withTransaction(appliquerChangementsEffectifs).catch((err) => {
       // eslint-disable-next-line no-console
       console.error('[jobs] échec application des changements à date d\'effet', err.message);
     });
+    withTransaction(appliquerAvenantsEffectifs).catch((err) => {
+      // eslint-disable-next-line no-console
+      console.error('[jobs] échec application des avenants à date d\'effet', err.message);
+    });
   });
 }
 
-export { appliquerChangementsEffectifs };
+export { appliquerChangementsEffectifs, appliquerAvenantsEffectifs };
