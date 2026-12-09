@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Camera, ChevronDown, ChevronUp, LogOut, Plus, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Camera, ChevronDown, ChevronUp, LogOut, Pencil, Plus, RefreshCw } from 'lucide-react';
 import { get, patch, post, tokens, uploadFile } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
@@ -8,7 +8,10 @@ import DetailSkeleton from '../../components/DetailSkeleton.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import SlideOver from '../../components/SlideOver.jsx';
 import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
-import { CONTRAT_STATUT, EMPLOYE_STATUT, TYPE_CONTRAT_LABEL } from './statusMaps.js';
+import {
+  CONTRAT_STATUT, EMPLOYE_STATUT, TYPE_CONTRAT_LABEL, SEXE_LABEL, TYPE_PIECE_LABEL,
+  SITUATION_MATRIMONIALE_LABEL, MODE_PAIEMENT_LABEL, DOCUMENT_EMPLOYE_CATEGORIES,
+} from './statusMaps.js';
 
 const EMPTY_CONTRAT = { type_contrat: 'cdi', poste: '', date_debut: '', date_fin: '', salaire_base: '0', notes: '' };
 
@@ -31,6 +34,9 @@ export default function EmployeDetail() {
 
   const [arrivee, setArrivee] = useState([]);
   const [depart, setDepart] = useState([]);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [editForm, setEditForm] = useState(null);
 
   const canCreate = can('rh', 'create');
   const canUpdate = can('rh', 'update');
@@ -135,6 +141,40 @@ export default function EmployeDetail() {
     }
   };
 
+  const ouvrirEdition = () => {
+    setEditForm({
+      telephone: employe.telephone || '', telephone2: employe.telephone2 || '', email: employe.email || '',
+      adresse: employe.adresse || '', ville: employe.ville || '',
+      personne_urgence_nom: employe.personne_urgence_nom || '', personne_urgence_telephone: employe.personne_urgence_telephone || '',
+      numero_piece_identite: employe.numero_piece_identite || '', date_expiration_piece: employe.date_expiration_piece ? employe.date_expiration_piece.slice(0, 10) : '',
+      type_piece_identite: employe.type_piece_identite || '',
+      numero_cnss: employe.numero_cnss || '', numero_ifu: employe.numero_ifu || '',
+      situation_matrimoniale: employe.situation_matrimoniale || '', conjoint_nom: employe.conjoint_nom || '',
+      categorie: employe.categorie || '', echelon: employe.echelon || '', salaire_base: String(employe.salaire_base ?? 0),
+      mode_paiement: employe.mode_paiement || '', banque: employe.banque || '', rib_ou_mobile: employe.rib_ou_mobile || '',
+      diplomes: employe.diplomes || '', langues: employe.langues || '', competences: employe.competences || '',
+      date_effet: new Date().toISOString().slice(0, 10),
+    });
+    setEditOpen(true);
+  };
+
+  const submitEdition = async () => {
+    try {
+      await patch(`/rh/employes/${id}`, {
+        ...editForm,
+        salaire_base: Number(editForm.salaire_base),
+        type_piece_identite: editForm.type_piece_identite || null,
+        situation_matrimoniale: editForm.situation_matrimoniale || null,
+        mode_paiement: editForm.mode_paiement || null,
+      });
+      setEditOpen(false);
+      toast.success('Mis à jour');
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+
   const toggleChecklistItem = async (item) => {
     try {
       await patch(`/rh/checklists/items/${item.id}`, { checked: !item.checked });
@@ -201,18 +241,78 @@ export default function EmployeDetail() {
         </section>
 
         <section className="card p-5 lg:col-span-2">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Informations</h2>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Informations</h2>
+            {canUpdate && (
+              <button className="flex items-center gap-1 text-xs text-hq-blue hover:underline" onClick={ouvrirEdition}>
+                <Pencil size={13} /> Modifier
+              </button>
+            )}
+          </div>
           <dl className="grid grid-cols-2 gap-3 text-sm">
             <div><dt className="text-slate-400">Matricule</dt><dd className="text-slate-700">{employe.matricule}</dd></div>
-            <div><dt className="text-slate-400">Département</dt><dd className="text-slate-700">{employe.departement || '—'}</dd></div>
+            <div><dt className="text-slate-400">Entité</dt><dd className="text-slate-700">{employe.entite_nom || '—'}</dd></div>
             <div><dt className="text-slate-400">Type de contrat</dt><dd className="text-slate-700">{TYPE_CONTRAT_LABEL[employe.type_contrat] || employe.type_contrat}</dd></div>
             <div><dt className="text-slate-400">Date d'embauche</dt><dd className="text-slate-700">{employe.date_embauche ? new Date(employe.date_embauche).toLocaleDateString('fr-FR') : '—'}</dd></div>
+            <div><dt className="text-slate-400">Catégorie / Échelon</dt><dd className="text-slate-700">{employe.categorie || '—'} {employe.echelon ? `/ ${employe.echelon}` : ''}</dd></div>
+            <div><dt className="text-slate-400">Salaire de base</dt><dd className="text-slate-700">{Number(employe.salaire_base).toLocaleString('fr-FR')}</dd></div>
             <div><dt className="text-slate-400">Téléphone</dt><dd className="text-slate-700">{employe.telephone || '—'}</dd></div>
             <div><dt className="text-slate-400">E-mail</dt><dd className="text-slate-700">{employe.email || '—'}</dd></div>
-            <div className="col-span-2"><dt className="text-slate-400">Adresse</dt><dd className="text-slate-700">{employe.adresse || '—'}</dd></div>
+            <div><dt className="text-slate-400">Sexe</dt><dd className="text-slate-700">{SEXE_LABEL[employe.sexe] || '—'}</dd></div>
+            <div><dt className="text-slate-400">Date de naissance</dt><dd className="text-slate-700">{employe.date_naissance ? new Date(employe.date_naissance).toLocaleDateString('fr-FR') : '—'}</dd></div>
+            <div><dt className="text-slate-400">Pièce d'identité</dt><dd className="text-slate-700">{employe.numero_piece_identite ? `${TYPE_PIECE_LABEL[employe.type_piece_identite] || ''} ${employe.numero_piece_identite}` : '—'}</dd></div>
+            <div><dt className="text-slate-400">Expiration pièce</dt><dd className="text-slate-700">{employe.date_expiration_piece ? new Date(employe.date_expiration_piece).toLocaleDateString('fr-FR') : '—'}</dd></div>
+            <div><dt className="text-slate-400">Situation matrimoniale</dt><dd className="text-slate-700">{SITUATION_MATRIMONIALE_LABEL[employe.situation_matrimoniale] || '—'}</dd></div>
+            <div><dt className="text-slate-400">Mode de paiement</dt><dd className="text-slate-700">{MODE_PAIEMENT_LABEL[employe.mode_paiement] || '—'}</dd></div>
+            <div><dt className="text-slate-400">Numéro CNSS</dt><dd className="text-slate-700">{employe.numero_cnss || '—'}</dd></div>
+            <div><dt className="text-slate-400">Numéro IFU</dt><dd className="text-slate-700">{employe.numero_ifu || '—'}</dd></div>
+            <div className="col-span-2"><dt className="text-slate-400">Adresse</dt><dd className="text-slate-700">{employe.adresse || '—'}{employe.ville ? `, ${employe.ville}` : ''}</dd></div>
+            <div className="col-span-2"><dt className="text-slate-400">Personne à prévenir</dt><dd className="text-slate-700">{employe.personne_urgence_nom ? `${employe.personne_urgence_nom} — ${employe.personne_urgence_telephone || '—'}` : '—'}</dd></div>
           </dl>
+
+          {employe.enfants?.length > 0 && (
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Enfants</h3>
+              <ul className="text-sm text-slate-600">
+                {employe.enfants.map((en) => (
+                  <li key={en.id}>{en.nom}{en.date_naissance ? ` — né(e) le ${new Date(en.date_naissance).toLocaleDateString('fr-FR')}` : ''}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       </div>
+
+      {employe.completude && (
+        <section className="card mt-6 p-5">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Complétude du dossier</h2>
+            <span className="text-sm font-medium text-hq-blue">{employe.completude.pourcentage}%</span>
+          </div>
+          <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+            <div className="h-2 rounded-full bg-hq-blue" style={{ width: `${employe.completude.pourcentage}%` }} />
+          </div>
+          {employe.completude.manquantes.length > 0 && (
+            <p className="mt-2 text-xs text-slate-400">
+              Pièces manquantes : {employe.completude.manquantes.map((m) => m.label).join(', ')}
+            </p>
+          )}
+        </section>
+      )}
+
+      {employe.chronologie?.length > 0 && (
+        <section className="card mt-6 p-5">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Chronologie</h2>
+          <ul className="space-y-2 text-sm">
+            {employe.chronologie.map((c, i) => (
+              <li key={i} className="flex items-center gap-2">
+                <span className="text-xs text-slate-400">{new Date(c.date).toLocaleDateString('fr-FR')}</span>
+                <span className="text-slate-700">{c.libelle}{c.createdByNom ? ` — ${c.createdByNom}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="card mt-6 p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -307,7 +407,7 @@ export default function EmployeDetail() {
             )}
           </h2>
           {depart.length === 0 ? (
-            employe.statut !== 'termine' && canCreate ? (
+            employe.statut !== 'sorti' && canCreate ? (
               <button className="btn-ghost !py-1.5 text-xs" onClick={demarrerDepart}>
                 <LogOut size={14} /> Démarrer le processus de départ
               </button>
@@ -341,7 +441,7 @@ export default function EmployeDetail() {
       </div>
 
       <div className="mt-6">
-        <AttachmentsPanel moduleCode="rh" entityType="employe" entityId={id} canDelete />
+        <AttachmentsPanel moduleCode="rh" entityType="employe" entityId={id} canDelete categories={DOCUMENT_EMPLOYE_CATEGORIES} />
       </div>
 
       <SlideOver open={open} onClose={() => setOpen(false)} title={isRenewal ? 'Renouveler le contrat' : 'Nouveau contrat'}>
@@ -383,6 +483,87 @@ export default function EmployeDetail() {
           </button>
         </div>
       </SlideOver>
+
+      {editForm && (
+        <SlideOver open={editOpen} onClose={() => setEditOpen(false)} title="Modifier la fiche" widthClass="max-w-2xl">
+          <div className="space-y-4">
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Contact</h3>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="label">Téléphone</label><input className="input" value={editForm.telephone} onChange={(e) => setEditForm({ ...editForm, telephone: e.target.value })} /></div>
+                <div><label className="label">Téléphone 2</label><input className="input" value={editForm.telephone2} onChange={(e) => setEditForm({ ...editForm, telephone2: e.target.value })} /></div>
+                <div><label className="label">E-mail</label><input className="input" type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} /></div>
+                <div><label className="label">Ville</label><input className="input" value={editForm.ville} onChange={(e) => setEditForm({ ...editForm, ville: e.target.value })} /></div>
+                <div className="col-span-2"><label className="label">Adresse</label><input className="input" value={editForm.adresse} onChange={(e) => setEditForm({ ...editForm, adresse: e.target.value })} /></div>
+                <div><label className="label">Personne à prévenir</label><input className="input" value={editForm.personne_urgence_nom} onChange={(e) => setEditForm({ ...editForm, personne_urgence_nom: e.target.value })} /></div>
+                <div><label className="label">Téléphone de cette personne</label><input className="input" value={editForm.personne_urgence_telephone} onChange={(e) => setEditForm({ ...editForm, personne_urgence_telephone: e.target.value })} /></div>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Identité</h3>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label">Type de pièce</label>
+                  <select className="input" value={editForm.type_piece_identite} onChange={(e) => setEditForm({ ...editForm, type_piece_identite: e.target.value })}>
+                    <option value="">— Aucune —</option>
+                    {Object.entries(TYPE_PIECE_LABEL).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                  </select>
+                </div>
+                <div><label className="label">Numéro de pièce</label><input className="input" value={editForm.numero_piece_identite} onChange={(e) => setEditForm({ ...editForm, numero_piece_identite: e.target.value })} /></div>
+                <div><label className="label">Date d'expiration</label><input className="input" type="date" value={editForm.date_expiration_piece} onChange={(e) => setEditForm({ ...editForm, date_expiration_piece: e.target.value })} /></div>
+                <div>
+                  <label className="label">Situation matrimoniale</label>
+                  <select className="input" value={editForm.situation_matrimoniale} onChange={(e) => setEditForm({ ...editForm, situation_matrimoniale: e.target.value })}>
+                    <option value="">— Non renseigné —</option>
+                    {Object.entries(SITUATION_MATRIMONIALE_LABEL).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                  </select>
+                </div>
+                <div><label className="label">Conjoint(e)</label><input className="input" value={editForm.conjoint_nom} onChange={(e) => setEditForm({ ...editForm, conjoint_nom: e.target.value })} /></div>
+                <div><label className="label">Numéro CNSS</label><input className="input" value={editForm.numero_cnss} onChange={(e) => setEditForm({ ...editForm, numero_cnss: e.target.value })} /></div>
+                <div><label className="label">Numéro IFU</label><input className="input" value={editForm.numero_ifu} onChange={(e) => setEditForm({ ...editForm, numero_ifu: e.target.value })} /></div>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Bancaire</h3>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label">Mode de paiement</label>
+                  <select className="input" value={editForm.mode_paiement} onChange={(e) => setEditForm({ ...editForm, mode_paiement: e.target.value })}>
+                    <option value="">— Non renseigné —</option>
+                    {Object.entries(MODE_PAIEMENT_LABEL).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                  </select>
+                </div>
+                <div><label className="label">Banque</label><input className="input" value={editForm.banque} onChange={(e) => setEditForm({ ...editForm, banque: e.target.value })} /></div>
+                <div className="col-span-2"><label className="label">RIB / Numéro Mobile Money</label><input className="input" value={editForm.rib_ou_mobile} onChange={(e) => setEditForm({ ...editForm, rib_ou_mobile: e.target.value })} /></div>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Compétences</h3>
+              <div className="space-y-2">
+                <div><label className="label">Diplômes</label><input className="input" value={editForm.diplomes} onChange={(e) => setEditForm({ ...editForm, diplomes: e.target.value })} /></div>
+                <div><label className="label">Langues</label><input className="input" value={editForm.langues} onChange={(e) => setEditForm({ ...editForm, langues: e.target.value })} /></div>
+                <div><label className="label">Compétences</label><input className="input" value={editForm.competences} onChange={(e) => setEditForm({ ...editForm, competences: e.target.value })} /></div>
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 pt-4">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Catégorie, échelon et salaire</h3>
+              <p className="mb-2 text-xs text-slate-400">Ces champs influencent la paie : la date d'effet détermine quand le changement s'applique.</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div><label className="label">Catégorie</label><input className="input" value={editForm.categorie} onChange={(e) => setEditForm({ ...editForm, categorie: e.target.value })} /></div>
+                <div><label className="label">Échelon</label><input className="input" value={editForm.echelon} onChange={(e) => setEditForm({ ...editForm, echelon: e.target.value })} /></div>
+                <div><label className="label">Salaire de base</label><input className="input" type="number" min="0" value={editForm.salaire_base} onChange={(e) => setEditForm({ ...editForm, salaire_base: e.target.value })} /></div>
+                <div><label className="label">Date d'effet</label><input className="input" type="date" value={editForm.date_effet} onChange={(e) => setEditForm({ ...editForm, date_effet: e.target.value })} /></div>
+              </div>
+            </div>
+
+            <button className="btn-primary w-full" onClick={submitEdition}>Enregistrer</button>
+          </div>
+        </SlideOver>
+      )}
     </div>
   );
 }

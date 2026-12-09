@@ -86,11 +86,31 @@ async function alertChecklistsIncompletes(client) {
   }
 }
 
+/** Pièce d'identité expirant sous 30 jours (US-EMP-09). */
+async function alertPiecesExpirantes(client) {
+  const { rows } = await client.query(
+    `SELECT id, nom, prenom, date_expiration_piece
+       FROM rh_employes
+      WHERE statut != 'sorti' AND date_expiration_piece = CURRENT_DATE + INTERVAL '30 days'`
+  );
+  for (const e of rows) {
+    await notifyRole(client, {
+      roleCode: 'direction',
+      titre: "Pièce d'identité bientôt expirée",
+      message: `La pièce d'identité de ${e.prenom} ${e.nom} expire le ${new Date(e.date_expiration_piece).toLocaleDateString('fr-FR')}.`,
+      moduleCode: 'rh',
+      entityType: 'employe',
+      entityId: e.id,
+    });
+  }
+}
+
 async function runDailyChecks() {
   await withTransaction(alertContratsEcheance);
   await withTransaction(alertEntretiensDemain);
   await withTransaction(alertCongesEnAttente);
   await withTransaction(alertChecklistsIncompletes);
+  await withTransaction(alertPiecesExpirantes);
 }
 
 export function registerRhAlertsJob() {

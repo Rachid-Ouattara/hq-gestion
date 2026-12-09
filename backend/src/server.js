@@ -4,6 +4,7 @@ import { startListening } from './realtime/notificationDispatcher.js';
 import { registerRhAlertsJob } from './jobs/rhAlerts.job.js';
 import { registerAdministrativeAlertsJob } from './jobs/administrativeAlerts.job.js';
 import { registerFinanceAlertsJob } from './jobs/financeAlerts.job.js';
+import { registerRhEffectiveDatedJob } from './jobs/rhEffectiveDated.job.js';
 
 const app = createApp();
 
@@ -16,3 +17,4 @@ startListening();
 registerRhAlertsJob();
 registerAdministrativeAlertsJob();
 registerFinanceAlertsJob();
+registerRhEffectiveDatedJob();

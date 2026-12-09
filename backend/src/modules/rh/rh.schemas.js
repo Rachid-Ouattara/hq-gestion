@@ -3,20 +3,57 @@ import { z } from 'zod';
 const optionalText = z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().min(1).optional().nullable());
 const optionalUuid = z.preprocess((v) => (v === '' ? undefined : v), z.string().uuid().optional().nullable());
 
+export const ENFANT_SCHEMA = z.object({
+  nom: z.string().trim().min(1),
+  date_naissance: z.string().optional().nullable(),
+});
+
+// Champs qui influencent paie/droits (RG-GEN-01) : toute modification peut
+// porter une date d'effet et, si future, n'est appliquée que par le job
+// `rhEffectiveDated`. Les autres champs du schéma s'appliquent toujours
+// immédiatement.
+export const CHAMPS_DATE_EFFET = ['entite_id', 'site_id', 'poste_referentiel_id', 'categorie', 'echelon', 'salaire_base', 'situation_matrimoniale'];
+
 export const employeSchema = z.object({
-  matricule: z.string().trim().min(1),
   nom: z.string().trim().min(2),
   prenom: z.string().trim().min(2),
-  date_naissance: z.string().optional().nullable(),
+  sexe: z.enum(['m', 'f']),
+  date_naissance: z.string(),
+  lieu_naissance: optionalText,
+  nationalite: optionalText,
+  type_piece_identite: z.enum(['cnib', 'passeport']).optional().nullable(),
+  numero_piece_identite: optionalText,
+  date_expiration_piece: z.string().optional().nullable(),
   telephone: optionalText,
+  telephone2: optionalText,
   email: z.string().trim().email().optional().nullable().or(z.literal('')),
   adresse: optionalText,
-  poste: z.string().trim().min(2),
+  ville: optionalText,
+  personne_urgence_nom: optionalText,
+  personne_urgence_telephone: optionalText,
+  situation_matrimoniale: z.enum(['celibataire', 'marie', 'divorce', 'veuf']).optional().nullable(),
+  conjoint_nom: optionalText,
+  enfants: z.array(ENFANT_SCHEMA).optional(),
+  numero_cnss: optionalText,
+  numero_ifu: optionalText,
+  poste: optionalText,
   departement: optionalText,
+  entite_id: z.string().uuid(),
+  site_id: optionalUuid,
+  poste_referentiel_id: optionalUuid,
+  categorie: optionalText,
+  echelon: optionalText,
   date_embauche: z.string().optional(),
   type_contrat: z.enum(['cdi', 'cdd', 'stage', 'consultant']),
   salaire_base: z.coerce.number().min(0).optional(),
+  mode_paiement: z.enum(['virement', 'mobile_money', 'especes']).optional().nullable(),
+  banque: optionalText,
+  rib_ou_mobile: optionalText,
+  diplomes: optionalText,
+  langues: optionalText,
+  competences: optionalText,
   responsable_id: z.string().uuid().optional().nullable(),
+  date_effet: z.string().optional(),
 });
 
 export const congeSchema = z.object({

@@ -1,9 +1,34 @@
 export const EMPLOYE_STATUT = {
+  pre_embauche: { label: 'Pré-embauche', className: 'bg-purple-50 text-purple-700' },
   actif: { label: 'Actif', className: 'bg-emerald-50 text-emerald-700' },
-  conge: { label: 'En congé', className: 'bg-hq-blue-light text-hq-blue' },
   suspendu: { label: 'Suspendu', className: 'bg-hq-orange/15 text-hq-orange-dark' },
-  termine: { label: 'Terminé', className: 'bg-slate-100 text-slate-500' },
+  conge_longue_duree: { label: 'En congé longue durée', className: 'bg-hq-blue-light text-hq-blue' },
+  sorti: { label: 'Sorti', className: 'bg-slate-100 text-slate-500' },
 };
+
+export const SEXE_LABEL = { m: 'Masculin', f: 'Féminin' };
+
+export const TYPE_PIECE_LABEL = { cnib: 'CNIB', passeport: 'Passeport' };
+
+export const SITUATION_MATRIMONIALE_LABEL = {
+  celibataire: 'Célibataire',
+  marie: 'Marié(e)',
+  divorce: 'Divorcé(e)',
+  veuf: 'Veuf(ve)',
+};
+
+export const MODE_PAIEMENT_LABEL = {
+  virement: 'Virement bancaire',
+  mobile_money: 'Mobile Money',
+  especes: 'Espèces',
+};
+
+export const DOCUMENT_EMPLOYE_CATEGORIES = [
+  { value: 'identite', label: "Pièce d'identité" },
+  { value: 'diplome', label: 'Diplôme' },
+  { value: 'contrat_signe', label: 'Contrat signé' },
+  { value: 'rib', label: 'RIB / Mobile Money' },
+];
 
 export const TYPE_CONTRAT_LABEL = {
   cdi: 'CDI',

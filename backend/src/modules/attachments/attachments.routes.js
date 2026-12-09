@@ -79,10 +79,10 @@ router.post(
     }
 
     const { rows } = await query(
-      `INSERT INTO pieces_jointes (module_code, entity_type, entity_id, nom_original, chemin_stockage, type_mime, taille_octets, uploaded_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+      `INSERT INTO pieces_jointes (module_code, entity_type, entity_id, nom_original, chemin_stockage, type_mime, taille_octets, uploaded_by, categorie)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
        RETURNING *`,
-      [module_code, entity_type, entity_id, req.file.originalname, req.file.filename, req.file.mimetype, req.file.size, req.user.id]
+      [module_code, entity_type, entity_id, req.file.originalname, req.file.filename, req.file.mimetype, req.file.size, req.user.id, req.body.categorie || null]
     );
     await logAudit({ userId: req.user.id, action: 'create', moduleCode: module_code, entityType: 'piece_jointe', entityId: rows[0].id, details: { entity_type, entity_id }, ip: req.ip });
     res.status(201).json(rows[0]);

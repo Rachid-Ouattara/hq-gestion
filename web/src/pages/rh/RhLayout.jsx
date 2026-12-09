@@ -33,14 +33,22 @@ export default function RhLayout() {
   const { user, can } = useAuth();
   const location = useLocation();
   const [module, setModule] = useState(null);
+  const [aUneEquipe, setAUneEquipe] = useState(false);
 
   useEffect(() => {
     get('/modules/rh').then(setModule).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    get('/rh/employes/mon-equipe').then((rows) => setAUneEquipe(rows.length > 0)).catch(() => {});
+  }, []);
+
   const Icon = moduleIcon(module?.icon);
   const isSelfService = ['formateur', 'employe'].includes(user?.role);
-  const tabs = (isSelfService ? SELF_TABS : STAFF_TABS).filter((t) => !t.requires || can(t.requires, 'read'));
+  const baseTabs = isSelfService ? SELF_TABS : STAFF_TABS;
+  const tabs = baseTabs
+    .filter((t) => !t.requires || can(t.requires, 'read'))
+    .concat(aUneEquipe ? [{ to: 'mon-equipe', label: 'Mon équipe' }] : []);
 
   return (
     <div>

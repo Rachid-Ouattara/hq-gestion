@@ -54,7 +54,7 @@ function BlobPreview({ pj, large }) {
   return null;
 }
 
-export default function AttachmentsPanel({ moduleCode, entityType, entityId, canUpload, canDelete }) {
+export default function AttachmentsPanel({ moduleCode, entityType, entityId, canUpload, canDelete, categories }) {
   const { user } = useAuth();
   const toast = useToast();
   const isStaff = !!user?.is_staff;
@@ -63,7 +63,9 @@ export default function AttachmentsPanel({ moduleCode, entityType, entityId, can
   const [rows, setRows] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
+  const [categorieChoisie, setCategorieChoisie] = useState(categories?.[0]?.value || '');
   const fileInputRef = useRef(null);
+  const categorieLabel = (value) => categories?.find((c) => c.value === value)?.label;
 
   const load = () => {
     const params = new URLSearchParams({ module_code: moduleCode, entity_type: entityType, entity_id: entityId });
@@ -82,6 +84,7 @@ export default function AttachmentsPanel({ moduleCode, entityType, entityId, can
       fd.append('module_code', moduleCode);
       fd.append('entity_type', entityType);
       fd.append('entity_id', entityId);
+      if (categories && categorieChoisie) fd.append('categorie', categorieChoisie);
       await uploadFile('/attachments', fd);
       toast.success('Enregistré');
       load();
@@ -126,12 +129,17 @@ export default function AttachmentsPanel({ moduleCode, entityType, entityId, can
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Pièces jointes</h2>
         {allowUpload && (
-          <>
+          <div className="flex items-center gap-2">
+            {categories && (
+              <select className="input !w-auto !py-1.5 text-xs" value={categorieChoisie} onChange={(e) => setCategorieChoisie(e.target.value)}>
+                {categories.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            )}
             <input ref={fileInputRef} type="file" className="hidden" onChange={onFileSelected} />
             <button className="btn-ghost !py-1.5 text-xs" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
               <Paperclip size={14} /> {uploading ? 'Envoi…' : 'Joindre un fichier'}
             </button>
-          </>
+          </div>
         )}
       </div>
 
@@ -142,7 +150,12 @@ export default function AttachmentsPanel({ moduleCode, entityType, entityId, can
             {READABLE_ON_DEMAND(pj.type_mime) && expandedId === pj.id && <BlobPreview pj={pj} large />}
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-slate-700">{pj.nom_original}</p>
+                <p className="flex items-center gap-2 text-slate-700">
+                  {pj.nom_original}
+                  {categorieLabel(pj.categorie) && (
+                    <span className="rounded-full bg-hq-blue-light px-2 py-0.5 text-xs font-medium text-hq-blue">{categorieLabel(pj.categorie)}</span>
+                  )}
+                </p>
                 <p className="text-xs text-slate-400">
                   {formatSize(pj.taille_octets)} · {pj.uploaded_by_nom || '—'} · {new Date(pj.created_at).toLocaleDateString('fr-FR')}
                 </p>
