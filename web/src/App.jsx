@@ -55,6 +55,7 @@ import Recrutement from './pages/rh/Recrutement.jsx';
 import PosteDetail from './pages/rh/PosteDetail.jsx';
 import CandidatDetail from './pages/rh/CandidatDetail.jsx';
 import Candidats from './pages/rh/Candidats.jsx';
+import Organisation from './pages/rh/Organisation.jsx';
 import EmployeDetail from './pages/rh/EmployeDetail.jsx';
 import Presences from './pages/rh/Presences.jsx';
 import CommercialLayout from './pages/commercial/CommercialLayout.jsx';
@@ -159,6 +160,7 @@ export default function App() {
             </Route>
             <Route path="modules/rh" element={<RhLayout />}>
               <Route index element={<RhApercu />} />
+              <Route path="organisation" element={<Organisation />} />
               <Route path="employes" element={<Employes />} />
               <Route path="employes/:id" element={<EmployeDetail />} />
               <Route path="conges" element={<Conges />} />

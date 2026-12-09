@@ -91,6 +91,19 @@ export const POINTAGE_SOURCE_LABEL = {
   appareil: 'Pointeuse biométrique',
 };
 
+export const ENTITE_TYPE_LABEL = {
+  direction: 'Direction',
+  departement: 'Département',
+  service: 'Service',
+};
+
+export const SITE_TYPE_LABEL = {
+  siege: 'Siège',
+  agence: 'Agence',
+  chantier: 'Chantier',
+  autre: 'Autre',
+};
+
 export const PARTICIPATION_STATUT = {
   inscrit: { label: 'Inscrit', className: 'bg-hq-blue-light text-hq-blue' },
   present: { label: 'Présent', className: 'bg-emerald-50 text-emerald-700' },

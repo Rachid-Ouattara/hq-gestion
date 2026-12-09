@@ -6,6 +6,7 @@ import { moduleIcon } from '../../lib/moduleIcons.js';
 
 const STAFF_TABS = [
   { to: '.', label: 'Aperçu', end: true },
+  { to: 'organisation', label: 'Organisation' },
   { to: 'employes', label: 'Dossier du personnel' },
   { to: 'conges', label: 'Congés & absences' },
   { to: 'paies', label: 'Paie & Rémunérations', requires: 'rh_paie' },

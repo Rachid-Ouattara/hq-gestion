@@ -155,3 +155,32 @@ export const pointageManuelSchema = z.object({
   heure_depart: optionalText,
   notes: optionalText,
 });
+
+export const entiteSchema = z.object({
+  nom: z.string().trim().min(2),
+  type: z.enum(['direction', 'departement', 'service']),
+  parent_id: optionalUuid,
+  responsable_id: optionalUuid,
+});
+
+export const siteSchema = z.object({
+  nom: z.string().trim().min(2),
+  type: z.enum(['siege', 'agence', 'chantier', 'autre']),
+  ville: z.string().trim().min(2),
+  adresse: optionalText,
+});
+
+export const posteReferentielSchema = z.object({
+  intitule: z.string().trim().min(2),
+  categorie: optionalText,
+  echelon: optionalText,
+  fiche_poste: optionalText,
+  entite_id: optionalUuid,
+});
+
+export const interimSchema = z.object({
+  entite_id: z.string().uuid(),
+  interimaire_id: z.string().uuid(),
+  date_debut: z.string(),
+  date_fin: z.string(),
+});
