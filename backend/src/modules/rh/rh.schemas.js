@@ -58,16 +58,46 @@ export const employeSchema = z.object({
 
 export const congeSchema = z.object({
   employe_id: z.string().uuid(),
-  type_conge: z.enum(['annuel', 'maladie', 'maternite', 'paternite', 'sans_solde', 'autre']),
+  type_absence_code: z.string().trim().min(1),
   date_debut: z.string(),
   date_fin: z.string(),
-  nombre_jours: z.coerce.number().positive(),
+  demi_journee: z.enum(['matin', 'apres_midi']).optional().nullable(),
   motif: optionalText,
 });
 
 export const decisionSchema = z.object({
   decision: z.enum(['validated', 'rejected']),
   comment: optionalText,
+});
+
+export const ajustementSoldeSchema = z.object({
+  ajustement: z.coerce.number(),
+  motif: z.string().trim().min(3),
+});
+
+export const rappelCongeSchema = z.object({
+  motif: z.string().trim().min(3),
+});
+
+export const typeAbsenceSchema = z.object({
+  libelle: z.string().trim().min(2),
+  decompte_solde: z.coerce.boolean(),
+  impact_paie: z.enum(['maintien', 'retenue_prorata', 'selon_regles', 'aucun']),
+  justificatif_requis: z.coerce.boolean(),
+  is_active: z.coerce.boolean().optional(),
+});
+
+export const jourFerieSchema = z.object({
+  date: z.string(),
+  libelle: z.string().trim().min(2),
+});
+
+export const parametresCongesSchema = z.object({
+  jours_acquis_par_mois: z.coerce.number().min(0),
+  report_max_jours: z.coerce.number().min(0),
+  anticipation_autorisee: z.coerce.boolean(),
+  permission_exceptionnelle_jours_max: z.coerce.number().int().min(0),
+  jours_repos_hebdo: z.array(z.coerce.number().int().min(0).max(6)),
 });
 
 export const paieSchema = z.object({

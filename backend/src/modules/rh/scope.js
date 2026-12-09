@@ -26,3 +26,21 @@ export async function resolveSelfEmploye(req) {
   const { rows } = await query('SELECT id FROM rh_employes WHERE user_id = $1', [req.user.id]);
   return rows[0]?.id || null;
 }
+
+/**
+ * Résout le valideur hiérarchique (niveau "Manager") d'un employé : son
+ * responsable direct, s'il existe et dispose d'un compte applicatif pour
+ * pouvoir décider. Renvoie `null` sinon (le moteur de validation générique
+ * saute alors ce niveau — voir `validationWorkflow.js`).
+ */
+export async function resolveResponsableValideur(employeId) {
+  const { rows } = await query(
+    `SELECT r.id, r.user_id
+       FROM rh_employes e JOIN rh_employes r ON r.id = e.responsable_id
+      WHERE e.id = $1`,
+    [employeId]
+  );
+  const responsable = rows[0];
+  if (!responsable || !responsable.user_id) return null;
+  return { employeId: responsable.id, userId: responsable.user_id };
+}

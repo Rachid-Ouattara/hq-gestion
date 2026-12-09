@@ -55,14 +55,18 @@ export const CONGE_STATUT = {
   soumise: { label: 'Soumise', className: 'bg-hq-orange/15 text-hq-orange-dark' },
   validee: { label: 'Validée', className: 'bg-emerald-50 text-emerald-700' },
   rejetee: { label: 'Rejetée', className: 'bg-red-50 text-red-600' },
+  annulee: { label: 'Annulée', className: 'bg-slate-100 text-slate-500' },
+  annulation_demandee: { label: "Annulation demandée", className: 'bg-purple-50 text-purple-700' },
 };
 
 export const TYPE_CONGE_LABEL = {
-  annuel: 'Congé annuel',
-  maladie: 'Maladie',
-  maternite: 'Maternité',
-  paternite: 'Paternité',
-  sans_solde: 'Sans solde',
+  conge_annuel: 'Congé annuel',
+  permission_exceptionnelle: 'Permission exceptionnelle',
+  conge_maladie: 'Congé maladie',
+  conge_maternite: 'Congé maternité',
+  absence_non_remuneree: 'Absence non rémunérée',
+  mission_formation: 'Mission / formation',
+  absence_non_justifiee: 'Absence non justifiée',
   autre: 'Autre',
 };
 

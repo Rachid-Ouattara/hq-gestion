@@ -1,24 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Camera, Download } from 'lucide-react';
 import { get, downloadFile, tokens, uploadFile } from '../../lib/api.js';
 import { useToast } from '../../lib/toast.jsx';
 import DetailSkeleton from '../../components/DetailSkeleton.jsx';
 import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
-import { TYPE_CONTRAT_LABEL, CONTRAT_STATUT } from './statusMaps.js';
+import { TYPE_CONTRAT_LABEL, CONTRAT_STATUT, CONGE_STATUT } from './statusMaps.js';
 
 export default function MonDossier() {
   const toast = useToast();
+  const navigate = useNavigate();
   const [me, setMe] = useState(null);
   const [error, setError] = useState('');
   const [photoUrl, setPhotoUrl] = useState(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const fileInputRef = useRef(null);
   const [contrats, setContrats] = useState([]);
+  const [conges, setConges] = useState([]);
+  const [solde, setSolde] = useState(null);
 
   const load = useCallback(() => {
     get('/rh/employes/me').then(setMe).catch((e) => setError(e.message));
     get('/rh/contrats/mes-contrats').then(setContrats).catch(() => {});
+    get('/rh/conges').then(setConges).catch(() => {});
+    get('/rh/conges/soldes').then(setSolde).catch(() => {});
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -131,6 +137,32 @@ export default function MonDossier() {
             </div>
           ))}
           {contrats.length === 0 && <p className="py-6 text-center text-sm text-slate-400">Aucun contrat enregistré.</p>}
+        </div>
+      </section>
+
+      <section className="card mt-6 p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Mes congés</h2>
+          {solde && (
+            <p className="text-sm text-slate-600">
+              Solde restant : <span className="font-semibold text-slate-800">{solde.restant}</span> jour(s)
+            </p>
+          )}
+        </div>
+        <div className="divide-y divide-slate-100">
+          {conges.map((c) => (
+            <div key={c.id} className="flex cursor-pointer items-center justify-between gap-3 py-3" onClick={() => navigate(`/modules/rh/conges/${c.id}`)}>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium text-slate-700">{c.numero}</span>
+                <span className="text-xs text-slate-400">{c.type_libelle || c.type_absence_code}</span>
+                <StatusBadge status={c.statut} map={CONGE_STATUT} />
+              </div>
+              <span className="text-xs text-slate-400">
+                {new Date(c.date_debut).toLocaleDateString('fr-FR')} → {new Date(c.date_fin).toLocaleDateString('fr-FR')} ({c.nombre_jours} j.)
+              </span>
+            </div>
+          ))}
+          {conges.length === 0 && <p className="py-6 text-center text-sm text-slate-400">Aucune demande de congé.</p>}
         </div>
       </section>
 

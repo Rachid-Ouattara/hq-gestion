@@ -29,29 +29,41 @@ export async function loadPermissions(roleId) {
   return map;
 }
 
+async function checkPermission(roleId, moduleCode, action) {
+  const column = ACTION_COLUMN[action];
+  if (!column) return false;
+  const { rows } = await query(
+    `SELECT ${column} AS allowed
+       FROM role_module_permissions
+      WHERE role_id = $1 AND module_code = $2`,
+    [roleId, moduleCode]
+  );
+  return !!rows[0]?.allowed;
+}
+
 /**
  * Garde d'accès : requirePermission('achats', 'create').
  * À utiliser après le middleware `authenticate`.
  */
 export function requirePermission(moduleCode, action) {
-  const column = ACTION_COLUMN[action];
   return async (req, _res, next) => {
     try {
-      if (!column) return next(forbidden('Action inconnue'));
-      const { rows } = await query(
-        `SELECT ${column} AS allowed
-           FROM role_module_permissions
-          WHERE role_id = $1 AND module_code = $2`,
-        [req.user.role_id, moduleCode]
-      );
-      if (!rows[0]?.allowed) {
-        return next(forbidden(`Droit manquant : ${action} sur ${moduleCode}`));
-      }
-      next();
+      if (await checkPermission(req.user.role_id, moduleCode, action)) return next();
+      next(forbidden(`Droit manquant : ${action} sur ${moduleCode}`));
     } catch (err) {
       next(err);
     }
   };
+}
+
+/**
+ * Comme requirePermission mais pour une vérification manuelle à l'intérieur
+ * d'un handler (ex. une route accessible soit au staff via une permission,
+ * soit en self-service via une vérification de propriété — voir
+ * `/rh/conges/:id/annuler`).
+ */
+export async function hasPermission(req, moduleCode, action) {
+  return checkPermission(req.user.role_id, moduleCode, action);
 }
 
 /**

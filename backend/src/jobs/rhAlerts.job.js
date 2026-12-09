@@ -67,26 +67,6 @@ async function alertEntretiensDemain(client) {
   }
 }
 
-/** Congé soumis depuis 2 jours sans décision — évite qu'une demande ne s'enlise. */
-async function alertCongesEnAttente(client) {
-  const { rows } = await client.query(
-    `SELECT co.id, co.numero, e.nom, e.prenom
-       FROM rh_conges co JOIN rh_employes e ON e.id = co.employe_id
-      WHERE co.statut = 'soumise' AND co.updated_at::date = CURRENT_DATE - INTERVAL '2 days'`
-  );
-  for (const co of rows) {
-    await notifyRole(client, {
-      roleCode: 'direction',
-      titre: 'Demande de congé en attente',
-      message: `La demande de congé ${co.numero} de ${co.prenom} ${co.nom} est en attente depuis 2 jours.`,
-      moduleCode: 'rh',
-      entityType: 'conge',
-      entityId: co.id,
-      critique: true,
-    });
-  }
-}
-
 /** Checklist d'intégration non terminée 2 jours après l'arrivée. */
 async function alertChecklistsIncompletes(client) {
   const { rows } = await client.query(
@@ -130,7 +110,6 @@ async function runDailyChecks() {
   await withTransaction(alertContratsEcheance);
   await withTransaction(alertPeriodeEssaiEcheance);
   await withTransaction(alertEntretiensDemain);
-  await withTransaction(alertCongesEnAttente);
   await withTransaction(alertChecklistsIncompletes);
   await withTransaction(alertPiecesExpirantes);
 }

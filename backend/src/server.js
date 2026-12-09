@@ -5,6 +5,8 @@ import { registerRhAlertsJob } from './jobs/rhAlerts.job.js';
 import { registerAdministrativeAlertsJob } from './jobs/administrativeAlerts.job.js';
 import { registerFinanceAlertsJob } from './jobs/financeAlerts.job.js';
 import { registerRhEffectiveDatedJob } from './jobs/rhEffectiveDated.job.js';
+import { registerValidationRelancesJob } from './jobs/validationRelances.job.js';
+import { registerRhSoldesCongesJob } from './jobs/rhSoldesConges.job.js';
 
 const app = createApp();
 
@@ -18,3 +20,5 @@ registerRhAlertsJob();
 registerAdministrativeAlertsJob();
 registerFinanceAlertsJob();
 registerRhEffectiveDatedJob();
+registerValidationRelancesJob();
+registerRhSoldesCongesJob();
