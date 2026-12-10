@@ -10,6 +10,11 @@ export const COURRIER_STATUT = {
   archive: { label: 'Archivé', className: 'bg-slate-100 text-slate-500' },
 };
 
+export const COURRIER_PRIORITE = {
+  normale: { label: 'Normale', className: 'bg-slate-100 text-slate-500' },
+  urgente: { label: 'Urgente', className: 'bg-red-50 text-red-600' },
+};
+
 export const DOCUMENT_STATUT = {
   actif: { label: 'Actif', className: 'bg-emerald-50 text-emerald-700' },
   expire: { label: 'Expiré', className: 'bg-red-50 text-red-600' },

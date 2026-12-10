@@ -18,6 +18,13 @@ export const courrierSchema = z.object({
   date_courrier: z.string().optional(),
   mode_transmission: optionalText,
   observations: optionalText,
+  priorite: z.enum(['normale', 'urgente']).optional(),
+  date_echeance: z.string().optional().nullable(),
+  assigne_a: z.string().uuid().optional().nullable(),
+});
+
+export const courrierAssignationSchema = z.object({
+  assigne_a: z.string().uuid().nullable(),
 });
 
 export const courrierEnvoiSchema = z.object({

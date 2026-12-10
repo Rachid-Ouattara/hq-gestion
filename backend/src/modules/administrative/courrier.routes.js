@@ -7,7 +7,7 @@ import { query, withTransaction } from '../../db/pool.js';
 import { notifyRole, notifyUser } from '../../lib/notifications.js';
 import { sendCourrierEmail } from '../../lib/mailer.js';
 import { UPLOAD_DIR } from '../attachments/storage.js';
-import { courrierSchema, courrierEnvoiSchema, courrierValidationDecisionSchema } from './administrative.schemas.js';
+import { courrierSchema, courrierEnvoiSchema, courrierValidationDecisionSchema, courrierAssignationSchema } from './administrative.schemas.js';
 
 const STATUT_ORDER = ['nouveau', 'en_traitement', 'traite'];
 
@@ -37,13 +37,29 @@ router.get(
       where.push(`(c.objet ILIKE $${params.length} OR c.correspondant ILIKE $${params.length})`);
     }
     const { rows } = await query(
-      `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom
+      `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom, ag.full_name AS assigne_a_nom
          FROM administrative_courrier c
          LEFT JOIN administrative_archives a ON a.id = c.archive_id
          LEFT JOIN users u ON u.id = c.traite_par
+         LEFT JOIN users ag ON ag.id = c.assigne_a
          ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
         ORDER BY c.date_courrier DESC, c.created_at DESC`,
       params
+    );
+    res.json(rows);
+  })
+);
+
+router.get(
+  '/affectation-options',
+  requirePermission('administrative', 'read'),
+  asyncHandler(async (_req, res) => {
+    const { rows } = await query(
+      `SELECT u.id, u.full_name, u.email
+         FROM users u JOIN roles r ON r.id = u.role_id
+        WHERE u.is_active = true AND r.code = ANY($1)
+        ORDER BY u.full_name`,
+      [STAFF_ROLES]
     );
     res.json(rows);
   })
@@ -54,11 +70,14 @@ router.get(
   requirePermission('administrative', 'read'),
   asyncHandler(async (req, res) => {
     const { rows } = await query(
-      `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom, v.full_name AS valide_par_nom
+      `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom, v.full_name AS valide_par_nom,
+              ag.full_name AS assigne_a_nom, orig.numero AS reponse_a_numero, orig.objet AS reponse_a_objet
          FROM administrative_courrier c
          LEFT JOIN administrative_archives a ON a.id = c.archive_id
          LEFT JOIN users u ON u.id = c.traite_par
          LEFT JOIN users v ON v.id = c.valide_par
+         LEFT JOIN users ag ON ag.id = c.assigne_a
+         LEFT JOIN administrative_courrier orig ON orig.id = c.reponse_a
         WHERE c.id = $1`,
       [req.params.id]
     );
@@ -79,16 +98,30 @@ router.post(
 
     const courrier = await withTransaction(async (client) => {
       const { rows } = await client.query(
-        `INSERT INTO administrative_courrier (sens, objet, correspondant, date_courrier, mode_transmission, traite_par, observations, created_by)
-         VALUES ($1,$2,$3,COALESCE($4, CURRENT_DATE),$5,$6,$7,$6)
+        `INSERT INTO administrative_courrier
+           (sens, objet, correspondant, date_courrier, mode_transmission, traite_par, observations, created_by, priorite, date_echeance, assigne_a)
+         VALUES ($1,$2,$3,COALESCE($4, CURRENT_DATE),$5,$6,$7,$6,COALESCE($8,'normale'),$9,$10)
          RETURNING *`,
-        [c.sens, c.objet, c.correspondant, c.date_courrier || null, c.mode_transmission || null, req.user.id, c.observations || null]
+        [
+          c.sens, c.objet, c.correspondant, c.date_courrier || null, c.mode_transmission || null,
+          req.user.id, c.observations || null, c.priorite || null, c.date_echeance || null, c.assigne_a || null,
+        ]
       );
       if (isSelfService) {
         await notifyRole(client, {
           roleCode: 'secretaire',
           titre: 'Nouveau courrier à traiter',
           message: `${req.user.full_name || 'Un employé'} a soumis un courrier : ${rows[0].objet}.`,
+          moduleCode: 'administrative',
+          entityType: 'courrier',
+          entityId: rows[0].id,
+        });
+      }
+      if (rows[0].assigne_a && rows[0].assigne_a !== req.user.id) {
+        await notifyUser(client, {
+          userId: rows[0].assigne_a,
+          titre: 'Courrier à traiter',
+          message: `${req.user.full_name || 'Un collaborateur'} vous a assigné le courrier « ${rows[0].objet} » (${rows[0].numero}).`,
           moduleCode: 'administrative',
           entityType: 'courrier',
           entityId: rows[0].id,
@@ -113,13 +146,70 @@ router.patch(
       `UPDATE administrative_courrier SET
          objet = COALESCE($2, objet), correspondant = COALESCE($3, correspondant),
          date_courrier = COALESCE($4, date_courrier), mode_transmission = COALESCE($5, mode_transmission),
-         observations = COALESCE($6, observations), updated_at = now()
+         observations = COALESCE($6, observations), priorite = COALESCE($7, priorite),
+         date_echeance = COALESCE($8, date_echeance), updated_at = now()
        WHERE id = $1 RETURNING *`,
-      [req.params.id, c.objet, c.correspondant, c.date_courrier, c.mode_transmission, c.observations]
+      [req.params.id, c.objet, c.correspondant, c.date_courrier, c.mode_transmission, c.observations, c.priorite, c.date_echeance]
     );
     if (!rows[0]) throw notFound('Courrier introuvable');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: rows[0].id, ip: req.ip });
     res.json(rows[0]);
+  })
+);
+
+router.post(
+  '/:id/assigner',
+  requirePermission('administrative', 'update'),
+  asyncHandler(async (req, res) => {
+    const parsed = courrierAssignationSchema.safeParse(req.body);
+    if (!parsed.success) throw badRequest('assigne_a invalide');
+    const { assigne_a } = parsed.data;
+
+    const courrier = await withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `UPDATE administrative_courrier SET assigne_a = $2, updated_at = now() WHERE id = $1 RETURNING *`,
+        [req.params.id, assigne_a]
+      );
+      if (!rows[0]) throw notFound('Courrier introuvable');
+      if (assigne_a && assigne_a !== req.user.id) {
+        await notifyUser(client, {
+          userId: assigne_a,
+          titre: 'Courrier à traiter',
+          message: `${req.user.full_name || 'Un collaborateur'} vous a assigné le courrier « ${rows[0].objet} » (${rows[0].numero}).`,
+          moduleCode: 'administrative',
+          entityType: 'courrier',
+          entityId: rows[0].id,
+        });
+      }
+      return rows[0];
+    });
+
+    await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: courrier.id, details: { assigne_a }, ip: req.ip });
+    res.json(courrier);
+  })
+);
+
+router.post(
+  '/:id/repondre',
+  requirePermission('administrative', 'update'),
+  asyncHandler(async (req, res) => {
+    const courrier = await withTransaction(async (client) => {
+      const { rows } = await client.query('SELECT * FROM administrative_courrier WHERE id = $1 FOR UPDATE', [req.params.id]);
+      if (!rows[0]) throw notFound('Courrier introuvable');
+      if (rows[0].sens !== 'entrant') throw badRequest('Seul un courrier entrant peut déclencher une réponse');
+      const original = rows[0];
+
+      const { rows: created } = await client.query(
+        `INSERT INTO administrative_courrier (sens, objet, correspondant, reponse_a, traite_par, created_by)
+         VALUES ('sortant', $1, $2, $3, $4, $4)
+         RETURNING *`,
+        [`Re: ${original.objet}`, original.correspondant, original.id, req.user.id]
+      );
+      return created[0];
+    });
+
+    await logAudit({ userId: req.user.id, action: 'create', moduleCode: 'administrative', entityType: 'courrier', entityId: courrier.id, details: { reponse_a: req.params.id }, ip: req.ip });
+    res.status(201).json(courrier);
   })
 );
 

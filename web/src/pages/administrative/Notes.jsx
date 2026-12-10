@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { get, post } from '../../lib/api.js';
+import { uploadAttachments } from '../../lib/attachments.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import DataTable from '../../components/DataTable.jsx';
@@ -19,6 +20,7 @@ export default function Notes() {
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [fichiers, setFichiers] = useState([]);
   const [q, setQ] = useState('');
   const [statutFilter, setStatutFilter] = useState('');
 
@@ -35,8 +37,12 @@ export default function Notes() {
 
   const submit = async () => {
     try {
-      await post('/administrative/notes', form);
+      const created = await post('/administrative/notes', form);
+      if (fichiers.length) {
+        await uploadAttachments(fichiers, { module_code: 'administrative', entity_type: 'note', entity_id: created.id });
+      }
       setForm(EMPTY_FORM);
+      setFichiers([]);
       setOpen(false);
       toast.success('Enregistré');
       load();
@@ -97,6 +103,16 @@ export default function Notes() {
           <div>
             <label className="label">Contenu</label>
             <textarea className="input" rows={5} value={form.contenu} onChange={(e) => setForm({ ...form, contenu: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Pièces jointes (PDF)</label>
+            <input
+              className="input"
+              type="file"
+              multiple
+              accept="application/pdf"
+              onChange={(e) => setFichiers(Array.from(e.target.files || []))}
+            />
           </div>
           <button className="btn-primary w-full" onClick={submit} disabled={!form.objet.trim() || !form.contenu.trim()}>
             Enregistrer en brouillon

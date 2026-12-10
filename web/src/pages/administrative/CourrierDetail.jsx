@@ -1,13 +1,13 @@
 import DetailSkeleton from '../../components/DetailSkeleton.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Send, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Reply, Send, XCircle } from 'lucide-react';
 import { get, post } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
-import { COURRIER_STATUT } from './statusMaps.js';
+import { COURRIER_STATUT, COURRIER_PRIORITE } from './statusMaps.js';
 
 const NEXT_STATUT = { nouveau: 'en_traitement', en_traitement: 'traite' };
 const NEXT_LABEL = { nouveau: 'Passer en traitement', en_traitement: 'Marquer traité' };
@@ -26,16 +26,24 @@ export default function CourrierDetail() {
   const [envoiEnCours, setEnvoiEnCours] = useState(false);
   const [commentaireValidation, setCommentaireValidation] = useState('');
   const [validationEnCours, setValidationEnCours] = useState(false);
+  const [affectationOptions, setAffectationOptions] = useState([]);
+  const [assigneSelection, setAssigneSelection] = useState('');
+  const [assignationEnCours, setAssignationEnCours] = useState(false);
+  const [repondreEnCours, setRepondreEnCours] = useState(false);
 
   const canUpdate = can('administrative', 'update');
   const canValidate = can('administrative', 'validate');
 
   const load = useCallback(() => {
-    get(`/administrative/courrier/${id}`).then(setCourrier).catch((e) => setError(e.message));
+    get(`/administrative/courrier/${id}`).then((c) => { setCourrier(c); setAssigneSelection(c.assigne_a || ''); }).catch((e) => setError(e.message));
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { get('/administrative/archives?statut=ouvert').then(setArchives).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!canUpdate) return;
+    get('/administrative/courrier/affectation-options').then(setAffectationOptions).catch(() => {});
+  }, [canUpdate]);
 
   const avancer = async () => {
     try {
@@ -99,6 +107,31 @@ export default function CourrierDetail() {
     }
   };
 
+  const assigner = async () => {
+    setAssignationEnCours(true);
+    try {
+      await post(`/administrative/courrier/${id}/assigner`, { assigne_a: assigneSelection || null });
+      toast.success('Assignation mise à jour');
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setAssignationEnCours(false);
+    }
+  };
+
+  const repondre = async () => {
+    setRepondreEnCours(true);
+    try {
+      const nouveau = await post(`/administrative/courrier/${id}/repondre`, {});
+      toast.success('Réponse créée');
+      navigate(`/modules/administrative/courrier/${nouveau.id}`);
+    } catch (e) {
+      toast.error(e.message);
+      setRepondreEnCours(false);
+    }
+  };
+
   if (!courrier) return error ? <p className="text-slate-500">{error}</p> : <DetailSkeleton />;
 
   const backTo = courrier.sens === 'entrant' ? 'courrier-entrant' : 'courrier-sortant';
@@ -119,6 +152,11 @@ export default function CourrierDetail() {
         </div>
         {canUpdate && (
           <div className="flex flex-wrap gap-2">
+            {courrier.sens === 'entrant' && (
+              <button className="btn-ghost" onClick={repondre} disabled={repondreEnCours}>
+                <Reply size={16} /> {repondreEnCours ? 'Création…' : 'Répondre'}
+              </button>
+            )}
             {NEXT_STATUT[courrier.statut] && (
               <button className="btn-primary" onClick={avancer}>{NEXT_LABEL[courrier.statut]}</button>
             )}
@@ -133,13 +171,45 @@ export default function CourrierDetail() {
         <dl className="grid grid-cols-2 gap-3 text-sm">
           <div><dt className="text-slate-400">Date</dt><dd className="text-slate-700">{new Date(courrier.date_courrier).toLocaleDateString('fr-FR')}</dd></div>
           <div><dt className="text-slate-400">Mode de transmission</dt><dd className="text-slate-700">{courrier.mode_transmission || '—'}</dd></div>
+          <div><dt className="text-slate-400">Priorité</dt><dd><StatusBadge status={courrier.priorite} map={COURRIER_PRIORITE} /></dd></div>
+          <div><dt className="text-slate-400">Échéance de traitement</dt><dd className="text-slate-700">{courrier.date_echeance ? new Date(courrier.date_echeance).toLocaleDateString('fr-FR') : '—'}</dd></div>
+          <div><dt className="text-slate-400">Assigné à</dt><dd className="text-slate-700">{courrier.assigne_a_nom || '—'}</dd></div>
           <div><dt className="text-slate-400">Traité par</dt><dd className="text-slate-700">{courrier.traite_par_nom || '—'}</dd></div>
           {courrier.archive_libelle && (
             <div><dt className="text-slate-400">Dossier d'archive</dt><dd className="text-slate-700">{courrier.archive_libelle}</dd></div>
           )}
+          {courrier.sens === 'sortant' && courrier.reponse_a && (
+            <div>
+              <dt className="text-slate-400">En réponse à</dt>
+              <dd>
+                <button
+                  className="text-hq-blue hover:underline"
+                  onClick={() => navigate(`/modules/administrative/courrier/${courrier.reponse_a}`)}
+                >
+                  {courrier.reponse_a_numero} — {courrier.reponse_a_objet}
+                </button>
+              </dd>
+            </div>
+          )}
         </dl>
         {courrier.observations && <p className="mt-3 text-sm text-slate-600">{courrier.observations}</p>}
       </section>
+
+      {canUpdate && (
+        <section className="card mb-6 p-5">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Assigner</h2>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[16rem]">
+              <label className="label">Responsable</label>
+              <select className="input" value={assigneSelection} onChange={(e) => setAssigneSelection(e.target.value)}>
+                <option value="">Non assigné</option>
+                {affectationOptions.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+              </select>
+            </div>
+            <button className="btn-ghost" onClick={assigner} disabled={assignationEnCours}>Enregistrer</button>
+          </div>
+        </section>
+      )}
 
       {courrier.statut !== 'archive' && canUpdate && (
         <section className="card mb-6 p-5">

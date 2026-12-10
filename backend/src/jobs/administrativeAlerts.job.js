@@ -1,6 +1,6 @@
 import cron from 'node-cron';
 import { withTransaction } from '../db/pool.js';
-import { notifyRole } from '../lib/notifications.js';
+import { notifyRole, notifyUser } from '../lib/notifications.js';
 
 /** Document arrivant à échéance dans 30 jours — rappel unique (déclenchement
  * exact à J-30, pas de colonne de suivi nécessaire). */
@@ -43,9 +43,35 @@ async function expirerDocuments(client) {
   }
 }
 
+/** Courrier dont l'échéance de traitement arrive aujourd'hui et qui n'est ni
+ * traité ni archivé — déclenchement exact à J, pas de colonne de suivi
+ * nécessaire. Notifie l'assigné s'il y en a un, sinon le secrétariat. */
+async function alertCourrierEcheance(client) {
+  const { rows } = await client.query(
+    `SELECT id, numero, objet, assigne_a, priorite FROM administrative_courrier
+      WHERE date_echeance = CURRENT_DATE AND statut NOT IN ('traite', 'archive')`
+  );
+  for (const c of rows) {
+    const payload = {
+      titre: 'Échéance de courrier aujourd\'hui',
+      message: `Le courrier « ${c.objet} » (${c.numero}) arrive à échéance de traitement aujourd'hui.`,
+      moduleCode: 'administrative',
+      entityType: 'courrier',
+      entityId: c.id,
+      critique: c.priorite === 'urgente',
+    };
+    if (c.assigne_a) {
+      await notifyUser(client, { userId: c.assigne_a, ...payload });
+    } else {
+      await notifyRole(client, { roleCode: 'secretaire', ...payload });
+    }
+  }
+}
+
 async function runDailyChecks() {
   await withTransaction(alertDocumentsEcheanceProche);
   await withTransaction(expirerDocuments);
+  await withTransaction(alertCourrierEcheance);
 }
 
 export function registerAdministrativeAlertsJob() {

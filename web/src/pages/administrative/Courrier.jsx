@@ -2,19 +2,28 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, Plus, Search } from 'lucide-react';
 import { get, post } from '../../lib/api.js';
+import { uploadAttachments } from '../../lib/attachments.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import DataTable from '../../components/DataTable.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import SlideOver from '../../components/SlideOver.jsx';
-import { COURRIER_STATUT } from './statusMaps.js';
+import { COURRIER_STATUT, COURRIER_PRIORITE } from './statusMaps.js';
 
 const LABELS = {
   entrant: { title: 'Courrier entrant', action: 'Nouveau courrier entrant', correspondant: 'Expéditeur' },
   sortant: { title: 'Courrier sortant', action: 'Nouveau courrier sortant', correspondant: 'Destinataire' },
 };
 
-const EMPTY_FORM = { objet: '', correspondant: '', mode_transmission: '', observations: '' };
+const EMPTY_FORM = {
+  objet: '',
+  correspondant: '',
+  mode_transmission: '',
+  observations: '',
+  priorite: 'normale',
+  date_echeance: '',
+  assigne_a: '',
+};
 
 export default function Courrier({ sens }) {
   const { can } = useAuth();
@@ -24,10 +33,13 @@ export default function Courrier({ sens }) {
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [fichiers, setFichiers] = useState([]);
   const [q, setQ] = useState('');
   const [statutFilter, setStatutFilter] = useState('');
+  const [affectationOptions, setAffectationOptions] = useState([]);
 
   const canCreate = can('administrative', 'create');
+  const canUpdate = can('administrative', 'update');
   const labels = LABELS[sens];
 
   const load = () => {
@@ -46,10 +58,20 @@ export default function Courrier({ sens }) {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (!canUpdate) return;
+    get('/administrative/courrier/affectation-options').then(setAffectationOptions).catch(() => {});
+  }, [canUpdate]);
+
   const submit = async () => {
     try {
-      await post('/administrative/courrier', { ...form, sens });
+      const payload = { ...form, sens, date_echeance: form.date_echeance || null, assigne_a: form.assigne_a || null };
+      const created = await post('/administrative/courrier', payload);
+      if (fichiers.length) {
+        await uploadAttachments(fichiers, { module_code: 'administrative', entity_type: 'courrier', entity_id: created.id });
+      }
       setForm(EMPTY_FORM);
+      setFichiers([]);
       setOpen(false);
       toast.success('Enregistré');
       load();
@@ -63,6 +85,12 @@ export default function Courrier({ sens }) {
     { key: 'objet', label: 'Objet' },
     { key: 'correspondant', label: labels.correspondant },
     { key: 'date_courrier', label: 'Date', render: (r) => new Date(r.date_courrier).toLocaleDateString('fr-FR') },
+    {
+      key: 'date_echeance',
+      label: 'Échéance',
+      render: (r) => (r.date_echeance ? new Date(r.date_echeance).toLocaleDateString('fr-FR') : '—'),
+    },
+    { key: 'priorite', label: 'Priorité', render: (r) => <StatusBadge status={r.priorite} map={COURRIER_PRIORITE} /> },
     { key: 'statut', label: 'Statut', render: (r) => <StatusBadge status={r.statut} map={COURRIER_STATUT} /> },
   ];
 
@@ -118,9 +146,40 @@ export default function Courrier({ sens }) {
             <label className="label">Mode de transmission</label>
             <input className="input" placeholder="Physique, e-mail, fax…" value={form.mode_transmission} onChange={(e) => setForm({ ...form, mode_transmission: e.target.value })} />
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Priorité</label>
+              <select className="input" value={form.priorite} onChange={(e) => setForm({ ...form, priorite: e.target.value })}>
+                {Object.entries(COURRIER_PRIORITE).map(([code, p]) => <option key={code} value={code}>{p.label}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="label">Échéance de traitement</label>
+              <input type="date" className="input" value={form.date_echeance} onChange={(e) => setForm({ ...form, date_echeance: e.target.value })} />
+            </div>
+          </div>
+          {canUpdate && (
+            <div>
+              <label className="label">Assigné à</label>
+              <select className="input" value={form.assigne_a} onChange={(e) => setForm({ ...form, assigne_a: e.target.value })}>
+                <option value="">Non assigné</option>
+                {affectationOptions.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+              </select>
+            </div>
+          )}
           <div>
             <label className="label">Observations</label>
             <textarea className="input" rows={2} value={form.observations} onChange={(e) => setForm({ ...form, observations: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Pièces jointes (PDF)</label>
+            <input
+              className="input"
+              type="file"
+              multiple
+              accept="application/pdf"
+              onChange={(e) => setFichiers(Array.from(e.target.files || []))}
+            />
           </div>
           <button className="btn-primary w-full" onClick={submit} disabled={!form.objet.trim() || !form.correspondant.trim()}>
             Enregistrer
