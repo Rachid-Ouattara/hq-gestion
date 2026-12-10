@@ -4,6 +4,7 @@ import { requirePermission, requireStaff } from '../../middleware/rbac.js';
 import { logAudit } from '../../middleware/audit.js';
 import { query, withTransaction } from '../../db/pool.js';
 import { visiteSchema, constatSchema } from './formation.schemas.js';
+import { setTraceContext } from '../logistique/trace.js';
 
 const router = Router();
 router.use(requireStaff);
@@ -129,6 +130,7 @@ router.post(
     const constat = await withTransaction(async (client) => {
       const { rows: visiteRows } = await client.query('SELECT id FROM formation_maintenance_visites WHERE id = $1', [req.params.id]);
       if (!visiteRows[0]) throw badRequest('Visite introuvable');
+      await setTraceContext(client, { userId: req.user.id, commentaire: `Panne constatée : ${c.panne_constatee}` });
 
       const { rows } = await client.query(
         `INSERT INTO formation_maintenance_constats (visite_id, equipement_id, panne_constatee, solution)
@@ -162,6 +164,7 @@ router.patch(
         [req.params.id, statut]
       );
       if (!rows[0]) throw notFound('Constat introuvable');
+      await setTraceContext(client, { userId: req.user.id, commentaire: `Maintenance : ${rows[0].panne_constatee}` });
 
       if (statut === 'en_cours') {
         await client.query(

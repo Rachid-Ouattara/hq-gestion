@@ -2,8 +2,9 @@ import { Router } from 'express';
 import { asyncHandler, badRequest, notFound } from '../../lib/http.js';
 import { requirePermission, requireStaff } from '../../middleware/rbac.js';
 import { logAudit } from '../../middleware/audit.js';
-import { query } from '../../db/pool.js';
+import { query, withTransaction } from '../../db/pool.js';
 import { equipementSchema } from './formation.schemas.js';
+import { setTraceContext } from '../logistique/trace.js';
 
 const router = Router();
 router.use(requireStaff);
@@ -65,12 +66,16 @@ router.post(
     const eq = parsed.data;
     const { rows: salleRows } = await query('SELECT id FROM formation_salles WHERE id = $1', [eq.salle_id]);
     if (!salleRows[0]) throw badRequest('Salle introuvable');
-    const { rows } = await query(
-      `INSERT INTO formation_equipements (salle_id, type_equipement, designation, numero_serie, date_installation, notes)
-       VALUES ($1,$2,$3,$4,$5,$6)
-       RETURNING *`,
-      [eq.salle_id, eq.type_equipement, eq.designation, eq.numero_serie || null, eq.date_installation || null, eq.notes || null]
-    );
+    const rows = await withTransaction(async (client) => {
+      await setTraceContext(client, { userId: req.user.id });
+      const { rows: inserted } = await client.query(
+        `INSERT INTO formation_equipements (salle_id, type_equipement, designation, numero_serie, date_installation, notes)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         RETURNING *`,
+        [eq.salle_id, eq.type_equipement, eq.designation, eq.numero_serie || null, eq.date_installation || null, eq.notes || null]
+      );
+      return inserted;
+    });
     await logAudit({ userId: req.user.id, action: 'create', moduleCode: 'formation', entityType: 'equipement', entityId: rows[0].id, ip: req.ip });
     res.status(201).json(rows[0]);
   })

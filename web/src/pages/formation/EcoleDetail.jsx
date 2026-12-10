@@ -8,7 +8,7 @@ import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import SlideOver from '../../components/SlideOver.jsx';
 import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
-import { ECOLE_STATUT } from './statusMaps.js';
+import { ECOLE_STATUT, EQUIPEMENT_ETAT, EQUIPEMENT_TYPE_LABEL } from './statusMaps.js';
 
 const EMPTY_FORM = { nom: '', capacite: '' };
 const EMPTY_CLASSE_FORM = { nom: '', notes: '' };
@@ -140,6 +140,57 @@ export default function EcoleDetail() {
           </tbody>
         </table>
         {ecole.classes.length === 0 && <p className="py-6 text-center text-sm text-slate-400">Aucune classe enregistrée.</p>}
+      </section>
+
+      <section className="card mt-6 p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-400">Équipements mis à disposition</h2>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(EQUIPEMENT_ETAT).map(([code, s]) => {
+              const n = (ecole.equipements || []).filter((e) => e.etat === code).length;
+              return n > 0 ? <span key={code} className={`rounded-full px-2 py-0.5 text-xs font-medium ${s.className}`}>{s.label} : {n}</span> : null;
+            })}
+          </div>
+        </div>
+        {(ecole.equipements || []).length === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-400">Aucun équipement déployé dans cette école.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th className="py-2">Équipement</th>
+                  <th className="py-2">Salle</th>
+                  <th className="py-2">État</th>
+                  <th className="py-2">Maintenance</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {ecole.equipements.map((e) => (
+                  <tr key={e.id}>
+                    <td className="py-2">
+                      <p className="text-slate-700">{e.designation}</p>
+                      <p className="text-xs text-slate-400">
+                        {EQUIPEMENT_TYPE_LABEL[e.type_equipement] || e.type_equipement}{e.numero_serie ? ` · N° ${e.numero_serie}` : ''}
+                      </p>
+                    </td>
+                    <td className="py-2">{e.salle_nom}</td>
+                    <td className="py-2"><StatusBadge status={e.etat} map={EQUIPEMENT_ETAT} /></td>
+                    <td className="py-2 text-xs text-slate-500">
+                      {e.nb_interventions === 0 ? 'Aucune intervention' : (
+                        <>
+                          {e.nb_interventions} intervention(s)
+                          {e.derniere_intervention && ` · dernière le ${new Date(e.derniere_intervention).toLocaleDateString('fr-FR')}`}
+                          {e.nb_pannes_ouvertes > 0 && <span className="block font-medium text-red-600">{e.nb_pannes_ouvertes} panne(s) non résolue(s)</span>}
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       {ecole.prospection?.length > 0 && (

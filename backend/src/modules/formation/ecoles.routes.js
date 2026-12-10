@@ -65,7 +65,24 @@ router.get(
         ORDER BY e.created_at ASC`,
       [req.params.id]
     );
-    res.json({ ...rows[0], salles, classes, prospection });
+    // État récapitulatif des équipements mis à disposition (rapport ERP §7.2,
+    // « Point essentiel ») : état et synthèse de l'historique de maintenance.
+    const { rows: equipements } = await query(
+      `SELECT eq.id, eq.designation, eq.type_equipement, eq.numero_serie, eq.etat, eq.date_installation,
+              s.nom AS salle_nom,
+              count(c.id)::int AS nb_interventions,
+              count(c.id) FILTER (WHERE c.statut <> 'resolu')::int AS nb_pannes_ouvertes,
+              max(v.date_visite) AS derniere_intervention
+         FROM formation_equipements eq
+         JOIN formation_salles s ON s.id = eq.salle_id
+         LEFT JOIN formation_maintenance_constats c ON c.equipement_id = eq.id
+         LEFT JOIN formation_maintenance_visites v ON v.id = c.visite_id
+        WHERE s.ecole_id = $1
+        GROUP BY eq.id, s.nom
+        ORDER BY s.nom, eq.type_equipement, eq.designation`,
+      [req.params.id]
+    );
+    res.json({ ...rows[0], salles, classes, prospection, equipements });
   })
 );
 
