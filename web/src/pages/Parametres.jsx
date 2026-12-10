@@ -5,7 +5,7 @@ import { useToast } from '../lib/toast.jsx';
 import DataTable from '../components/DataTable.jsx';
 import SlideOver from '../components/SlideOver.jsx';
 
-const EMPTY_FORM = { nom_legal: '', adresse: '', telephone: '', email: '', numero_fiscal: '' };
+const EMPTY_FORM = { nom_legal: '', adresse: '', telephone: '', email: '', numero_fiscal: '', webmail_url: '' };
 const EMPTY_REP_FORM = { pays: '', nom_legal: '', adresse: '', telephone: '', email: '', numero_fiscal: '' };
 const TYPE_CONTRAT_LABEL = { cdi: 'CDI', cdd: 'CDD', stage: 'Stage', consultant: 'Consultant' };
 
@@ -32,6 +32,7 @@ export default function Parametres() {
         telephone: p.telephone || '',
         email: p.email || '',
         numero_fiscal: p.numero_fiscal || '',
+        webmail_url: p.webmail_url || '',
       }))
       .catch((e) => toast.error(e.message))
       .finally(() => setLoading(false));
@@ -178,6 +179,17 @@ export default function Parametres() {
           <div>
             <label className="label">Numéro fiscal (IFU)</label>
             <input className="input" value={form.numero_fiscal} onChange={(e) => setForm({ ...form, numero_fiscal: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Adresse du webmail professionnel</label>
+            <input
+              className="input"
+              type="url"
+              value={form.webmail_url}
+              onChange={(e) => setForm({ ...form, webmail_url: e.target.value })}
+              placeholder="Ex. https://mail.google.com ou https://outlook.office.com"
+            />
+            <p className="mt-1 text-xs text-slate-400">Ouverte par le bouton « Ouvrir la messagerie » du module Courrier.</p>
           </div>
           <button className="btn-primary" onClick={save} disabled={saving || !form.nom_legal.trim()}>
             {saving ? 'Enregistrement…' : 'Enregistrer'}

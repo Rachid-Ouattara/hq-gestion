@@ -8,6 +8,11 @@ export const parametresEntrepriseSchema = z.object({
   telephone: optionalText,
   email: optionalText,
   numero_fiscal: optionalText,
+  // http(s) uniquement : l'adresse devient un lien cliquable dans l'ERP.
+  webmail_url: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().trim().url().regex(/^https?:\/\//i).optional().nullable()
+  ),
 });
 
 export const representationSchema = z.object({

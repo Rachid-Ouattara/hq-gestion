@@ -25,15 +25,15 @@ router.patch(
   requireAdmin,
   asyncHandler(async (req, res) => {
     const parsed = parametresEntrepriseSchema.safeParse(req.body);
-    if (!parsed.success) throw badRequest('Champs invalides');
+    if (!parsed.success) throw badRequest('Champs invalides (l\'adresse du webmail doit commencer par https://)');
     const p = parsed.data;
     const { rows } = await query(
       `UPDATE parametres_entreprise SET
          nom_legal = COALESCE($1, nom_legal), adresse = COALESCE($2, adresse),
          telephone = COALESCE($3, telephone), email = COALESCE($4, email),
-         numero_fiscal = COALESCE($5, numero_fiscal), updated_at = now()
+         numero_fiscal = COALESCE($5, numero_fiscal), webmail_url = COALESCE($6, webmail_url), updated_at = now()
        WHERE id = 1 RETURNING *`,
-      [p.nom_legal, p.adresse, p.telephone, p.email, p.numero_fiscal]
+      [p.nom_legal, p.adresse, p.telephone, p.email, p.numero_fiscal, p.webmail_url]
     );
     await logAudit({ userId: req.user.id, action: 'update', entityType: 'parametres_entreprise', entityId: 'entreprise', ip: req.ip });
     res.json(rows[0]);

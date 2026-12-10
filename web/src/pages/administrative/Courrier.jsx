@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search } from 'lucide-react';
+import { Mail, Plus, Search } from 'lucide-react';
 import { get, post } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
@@ -39,6 +39,13 @@ export default function Courrier({ sens }) {
   };
   useEffect(() => { load(); }, [sens, statutFilter]);
 
+  const [webmailUrl, setWebmailUrl] = useState('');
+  useEffect(() => {
+    get('/settings/entreprise')
+      .then((p) => setWebmailUrl(/^https?:\/\//i.test(p?.webmail_url || '') ? p.webmail_url : ''))
+      .catch(() => {});
+  }, []);
+
   const submit = async () => {
     try {
       await post('/administrative/courrier', { ...form, sens });
@@ -63,11 +70,18 @@ export default function Courrier({ sens }) {
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-500">{rows.length} courrier(s)</p>
-        {canCreate && (
-          <button className="btn-primary" onClick={() => setOpen(true)}>
-            <Plus size={18} /> {labels.action}
-          </button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {webmailUrl && (
+            <a className="btn-ghost" href={webmailUrl} target="_blank" rel="noopener noreferrer">
+              <Mail size={18} /> Ouvrir la messagerie
+            </a>
+          )}
+          {canCreate && (
+            <button className="btn-primary" onClick={() => setOpen(true)}>
+              <Plus size={18} /> {labels.action}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="mb-4 flex flex-wrap gap-2">

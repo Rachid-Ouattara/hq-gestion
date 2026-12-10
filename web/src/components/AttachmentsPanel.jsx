@@ -5,7 +5,47 @@ import { useAuth } from '../lib/auth.jsx';
 import { useToast } from '../lib/toast.jsx';
 
 const PREVIEWABLE_INLINE = (mime) => mime?.startsWith('image/') || mime?.startsWith('video/');
-const READABLE_ON_DEMAND = (mime) => mime === 'application/pdf';
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const isDocx = (pj) => pj.type_mime === DOCX_MIME || /\.docx$/i.test(pj.nom_original || '');
+const READABLE_ON_DEMAND = (pj) => pj.type_mime === 'application/pdf' || isDocx(pj);
+
+// Mise en forme minimale du document Word converti, affiché dans une iframe
+// isolée (sandbox sans scripts) : le HTML vient du fichier, pas de l'ERP.
+const DOCX_STYLES = `
+  body { font-family: Georgia, 'Times New Roman', serif; color: #1e293b; line-height: 1.55;
+         max-width: 780px; margin: 0 auto; padding: 32px 40px; background: #fff; }
+  img { max-width: 100%; height: auto; }
+  table { border-collapse: collapse; margin: 12px 0; }
+  td, th { border: 1px solid #cbd5e1; padding: 4px 8px; vertical-align: top; }
+  h1, h2, h3 { line-height: 1.25; }`;
+
+/** Convertit un .docx en HTML dans le navigateur (mammoth chargé à la demande,
+ * pour ne pas alourdir le reste de l'application). Les anciens .doc (format
+ * binaire) ne sont pas convertibles : ils restent téléchargeables. */
+function DocxPreview({ blob, nom }) {
+  const [html, setHtml] = useState(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([import('mammoth/mammoth.browser.js'), blob.arrayBuffer()])
+      .then(([mod, arrayBuffer]) => (mod.default || mod).convertToHtml({ arrayBuffer }))
+      .then((result) => { if (!cancelled) setHtml(result.value); })
+      .catch(() => { if (!cancelled) setError(true); });
+    return () => { cancelled = true; };
+  }, [blob]);
+
+  if (error) return <p className="mb-2 text-xs text-red-500">Ce document Word n'a pas pu être affiché. Téléchargez-le pour l'ouvrir.</p>;
+  if (html === null) return <p className="mb-2 text-xs text-slate-400">Conversion du document…</p>;
+  return (
+    <iframe
+      sandbox=""
+      title={nom}
+      srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>${DOCX_STYLES}</style></head><body>${html}</body></html>`}
+      className="mb-2 h-[70vh] w-full rounded-lg border border-slate-200 bg-white"
+    />
+  );
+}
 
 function formatSize(bytes) {
   const n = Number(bytes);
@@ -17,10 +57,11 @@ function formatSize(bytes) {
 /** Récupère le fichier en blob (même route /download que le téléchargement —
  * le Content-Disposition: attachment qu'elle renvoie n'a d'effet qu'en
  * navigation directe, pas via fetch+blob) et le rend selon son type :
- * image/vidéo en petite vignette toujours visible, PDF en grand lecteur
- * affiché à la demande (voir le bouton Aperçu dans la liste ci-dessous). */
+ * image/vidéo en petite vignette toujours visible, PDF et Word (.docx) en
+ * grand lecteur affiché à la demande (voir le bouton Aperçu ci-dessous). */
 function BlobPreview({ pj, large }) {
   const [src, setSrc] = useState(null);
+  const [blob, setBlob] = useState(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
@@ -28,9 +69,10 @@ function BlobPreview({ pj, large }) {
     let cancelled = false;
     fetch(`/api/attachments/${pj.id}/download`, { headers: { Authorization: `Bearer ${tokens.access}` } })
       .then((res) => (res.ok ? res.blob() : Promise.reject(new Error('Aperçu indisponible'))))
-      .then((blob) => {
+      .then((b) => {
         if (cancelled) return;
-        objectUrl = URL.createObjectURL(blob);
+        objectUrl = URL.createObjectURL(b);
+        setBlob(b);
         setSrc(objectUrl);
       })
       .catch(() => { if (!cancelled) setError(true); });
@@ -50,6 +92,9 @@ function BlobPreview({ pj, large }) {
   }
   if (large && pj.type_mime === 'application/pdf') {
     return <iframe src={src} title={pj.nom_original} className="mb-2 h-[70vh] w-full rounded-lg border border-slate-200" />;
+  }
+  if (large && isDocx(pj)) {
+    return <DocxPreview blob={blob} nom={pj.nom_original} />;
   }
   return null;
 }
@@ -147,7 +192,7 @@ export default function AttachmentsPanel({ moduleCode, entityType, entityId, can
         {rows.map((pj) => (
           <li key={pj.id} className="py-2 text-sm">
             {PREVIEWABLE_INLINE(pj.type_mime) && <BlobPreview pj={pj} />}
-            {READABLE_ON_DEMAND(pj.type_mime) && expandedId === pj.id && <BlobPreview pj={pj} large />}
+            {READABLE_ON_DEMAND(pj) && expandedId === pj.id && <BlobPreview pj={pj} large />}
             <div className="flex items-center justify-between">
               <div>
                 <p className="flex items-center gap-2 text-slate-700">
@@ -161,7 +206,7 @@ export default function AttachmentsPanel({ moduleCode, entityType, entityId, can
                 </p>
               </div>
               <div className="flex items-center gap-1">
-                {READABLE_ON_DEMAND(pj.type_mime) && (
+                {READABLE_ON_DEMAND(pj) && (
                   <button
                     className="rounded p-1.5 text-slate-400 hover:bg-hq-blue-light hover:text-hq-blue"
                     onClick={() => setExpandedId(expandedId === pj.id ? null : pj.id)}
