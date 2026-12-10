@@ -69,10 +69,10 @@ router.post(
     const commande = await withTransaction(async (client) => {
       if (c.devis_id) {
         const { rows: devisRows } = await client.query('SELECT statut FROM commercial_devis WHERE id = $1', [c.devis_id]);
-        if (!devisRows[0]) throw badRequest('Devis introuvable');
+        if (!devisRows[0]) throw badRequest('Pro forma introuvable');
         if (devisRows[0].statut !== 'accepte') throw badRequest('Le devis lié doit être accepté avant de créer une commande');
         const { rows: existing } = await client.query('SELECT id FROM commercial_commandes WHERE devis_id = $1', [c.devis_id]);
-        if (existing[0]) throw conflict('Une commande existe déjà pour ce devis');
+        if (existing[0]) throw conflict('Une commande existe déjà pour ce pro forma');
       }
 
       const { rows } = await client.query(

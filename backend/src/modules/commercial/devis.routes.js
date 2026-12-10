@@ -48,7 +48,7 @@ router.get(
         WHERE d.id = $1`,
       [req.params.id]
     );
-    if (!rows[0]) throw notFound('Devis introuvable');
+    if (!rows[0]) throw notFound('Pro forma introuvable');
     const { rows: lignes } = await query(
       'SELECT * FROM commercial_devis_lignes WHERE devis_id = $1 ORDER BY created_at ASC',
       [req.params.id]
@@ -67,7 +67,7 @@ router.get(
         WHERE d.id = $1`,
       [req.params.id]
     );
-    if (!rows[0]) throw notFound('Devis introuvable');
+    if (!rows[0]) throw notFound('Pro forma introuvable');
     const devis = rows[0];
     const { rows: lignes } = await query(
       'SELECT * FROM commercial_devis_lignes WHERE devis_id = $1 ORDER BY created_at ASC',
@@ -146,8 +146,8 @@ router.patch(
 
     const devis = await withTransaction(async (client) => {
       const { rows: current } = await client.query('SELECT statut FROM commercial_devis WHERE id = $1 FOR UPDATE', [req.params.id]);
-      if (!current[0]) throw notFound('Devis introuvable');
-      if (current[0].statut !== 'brouillon') throw badRequest('Seul un devis en brouillon peut être modifié');
+      if (!current[0]) throw notFound('Pro forma introuvable');
+      if (current[0].statut !== 'brouillon') throw badRequest('Seul un pro forma en brouillon peut être modifié');
 
       await client.query(
         `UPDATE commercial_devis SET objet=$2, client_id=$3, date_devis=COALESCE($4, date_devis), validite_jours=$5, representation_id=$6, updated_at=now()
@@ -184,7 +184,7 @@ router.delete(
       `DELETE FROM commercial_devis WHERE id = $1 AND statut = 'brouillon' RETURNING id`,
       [req.params.id]
     );
-    if (!rows[0]) throw badRequest('Seul un devis en brouillon peut être supprimé');
+    if (!rows[0]) throw badRequest('Seul un pro forma en brouillon peut être supprimé');
     await logAudit({ userId: req.user.id, action: 'delete', moduleCode: 'commercial', entityType: 'devis', entityId: req.params.id, ip: req.ip });
     res.status(204).send();
   })
@@ -199,7 +199,7 @@ router.post(
        WHERE id = $1 AND statut = 'brouillon' RETURNING *`,
       [req.params.id]
     );
-    if (!rows[0]) throw badRequest('Seul un devis en brouillon peut être envoyé');
+    if (!rows[0]) throw badRequest('Seul un pro forma en brouillon peut être envoyé');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'commercial', entityType: 'devis', entityId: rows[0].id, details: { statut: 'envoye' }, ip: req.ip });
     res.json(rows[0]);
   })
@@ -214,7 +214,7 @@ router.post(
        WHERE id = $1 AND statut = 'envoye' RETURNING *`,
       [req.params.id]
     );
-    if (!rows[0]) throw badRequest('Seul un devis envoyé peut être accepté');
+    if (!rows[0]) throw badRequest('Seul un pro forma envoyé peut être accepté');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'commercial', entityType: 'devis', entityId: rows[0].id, details: { statut: 'accepte' }, ip: req.ip });
     res.json(rows[0]);
   })
@@ -229,7 +229,7 @@ router.post(
        WHERE id = $1 AND statut = 'envoye' RETURNING *`,
       [req.params.id]
     );
-    if (!rows[0]) throw badRequest('Seul un devis envoyé peut être refusé');
+    if (!rows[0]) throw badRequest('Seul un pro forma envoyé peut être refusé');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'commercial', entityType: 'devis', entityId: rows[0].id, details: { statut: 'refuse' }, ip: req.ip });
     res.json(rows[0]);
   })
@@ -244,7 +244,7 @@ router.post(
        WHERE id = $1 AND statut = 'envoye' RETURNING *`,
       [req.params.id]
     );
-    if (!rows[0]) throw badRequest('Seul un devis envoyé peut être marqué expiré');
+    if (!rows[0]) throw badRequest('Seul un pro forma envoyé peut être marqué expiré');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'commercial', entityType: 'devis', entityId: rows[0].id, details: { statut: 'expire' }, ip: req.ip });
     res.json(rows[0]);
   })

@@ -150,7 +150,7 @@ export default function ReportingApercu() {
         </section>
 
         <section className="card p-5">
-          <h3 className="mb-3 text-sm font-semibold text-slate-700">Devis créés &amp; acceptés</h3>
+          <h3 className="mb-3 text-sm font-semibold text-slate-700">Pro forma créés &amp; acceptés</h3>
           {tendances && (
             <LineChart
               series={[
