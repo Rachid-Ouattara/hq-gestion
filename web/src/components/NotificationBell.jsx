@@ -87,7 +87,9 @@ export default function NotificationBell() {
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, [open]);
 
-  const unreadCount = notifications.filter((n) => !n.lu).length;
+  const unread = notifications.filter((n) => !n.lu);
+  const unreadCount = unread.length;
+  const hasUrgent = unread.some((n) => n.critique);
 
   const onClickNotification = async (n) => {
     if (!n.lu) {
@@ -125,7 +127,11 @@ export default function NotificationBell() {
         <span className="relative">
           <Bell size={18} />
           {unreadCount > 0 && (
-            <span className="absolute -right-1.5 -top-1.5 grid h-4 min-w-[1rem] place-items-center rounded-full bg-hq-orange px-1 text-[10px] font-semibold text-white">
+            <span
+              className={`absolute -right-1.5 -top-1.5 grid h-4 min-w-[1rem] place-items-center rounded-full px-1 text-[10px] font-semibold text-white ${
+                hasUrgent ? 'animate-pulse bg-red-600' : 'bg-hq-orange'
+              }`}
+            >
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
           )}
@@ -163,11 +169,18 @@ export default function NotificationBell() {
               <button
                 key={n.id}
                 onClick={() => onClickNotification(n)}
-                className={`block w-full border-b border-slate-50 px-4 py-3 text-left text-sm hover:bg-hq-blue-light/40 ${!n.lu ? 'bg-hq-blue-light/20' : ''}`}
+                className={`block w-full border-b border-slate-50 px-4 py-3 text-left text-sm hover:bg-hq-blue-light/40 ${
+                  !n.lu ? (n.critique ? 'bg-red-50/60' : 'bg-hq-blue-light/20') : ''
+                }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <p className={`font-medium ${n.lu ? 'text-slate-600' : 'text-hq-blue'}`}>{n.titre}</p>
-                  {!n.lu && <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-hq-orange" />}
+                  <p className={`flex items-center gap-1.5 font-medium ${n.lu ? 'text-slate-600' : n.critique ? 'text-red-700' : 'text-hq-blue'}`}>
+                    {n.titre}
+                    {!n.lu && n.critique && (
+                      <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-white">Urgent</span>
+                    )}
+                  </p>
+                  {!n.lu && <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${n.critique ? 'bg-red-600' : 'bg-hq-orange'}`} />}
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500">{n.message}</p>
                 <p className="mt-1 text-[11px] text-slate-400">{timeAgo(n.created_at)}</p>
