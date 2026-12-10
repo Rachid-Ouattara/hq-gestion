@@ -12,6 +12,7 @@ const ACTION_LABEL = {
   submit: { label: 'Soumission', className: 'bg-hq-orange/15 text-hq-orange-dark' },
   validate: { label: 'Validation', className: 'bg-emerald-50 text-emerald-700' },
   reject: { label: 'Rejet', className: 'bg-red-50 text-red-600' },
+  assign: { label: 'Affectation', className: 'bg-hq-blue-light text-hq-blue' },
   login: { label: 'Connexion', className: 'bg-slate-100 text-slate-500' },
   reset_password: { label: 'Réinit. mot de passe', className: 'bg-slate-100 text-slate-500' },
 };

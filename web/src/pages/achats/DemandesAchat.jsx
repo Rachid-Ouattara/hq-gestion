@@ -59,6 +59,14 @@ export default function DemandesAchat() {
     { key: 'objet', label: 'Objet' },
     { key: 'demandeur_nom', label: 'Demandeur', render: (r) => r.demandeur_nom || '—' },
     {
+      key: 'responsable_nom',
+      label: 'Affectée à',
+      render: (r) =>
+        r.responsable_nom || r.service_nom
+          ? [r.responsable_nom, r.service_nom].filter(Boolean).join(' · ')
+          : <span className="text-amber-600">Non affectée</span>,
+    },
+    {
       key: 'montant_estime',
       label: 'Montant estimé',
       render: (r) => Number(r.montant_estime).toLocaleString('fr-FR', { minimumFractionDigits: 2 }),

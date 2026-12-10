@@ -1,12 +1,21 @@
 import DetailSkeleton from '../../components/DetailSkeleton.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Send, ShoppingCart, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Send, ShoppingCart, UserCheck, XCircle } from 'lucide-react';
 import { get, post } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import { DEMANDE_STATUS } from './statusMaps.js';
+
+const HISTO_LABEL = {
+  create: 'Demande créée',
+  update: 'Demande modifiée',
+  submit: 'Soumise à validation',
+  assign: 'Affectée',
+  validate: 'Validée par la Direction',
+  reject: 'Rejetée par la Direction',
+};
 
 export default function DemandeDetail() {
   const { id } = useParams();
@@ -17,14 +26,40 @@ export default function DemandeDetail() {
   const [error, setError] = useState('');
   const [comment, setComment] = useState('');
 
+  const [options, setOptions] = useState({ utilisateurs: [], services: [] });
+  const [editAffectation, setEditAffectation] = useState(false);
+  const [responsableId, setResponsableId] = useState('');
+  const [serviceId, setServiceId] = useState('');
+
   const canSubmit = can('achats', 'create');
   const canDecide = can('achats', 'validate');
+  const canAssign = can('achats', 'update');
 
   const load = useCallback(() => {
-    get(`/achats/demandes/${id}`).then(setDemande).catch((e) => setError(e.message));
+    get(`/achats/demandes/${id}`)
+      .then((d) => {
+        setDemande(d);
+        setResponsableId(d.responsable_id || '');
+        setServiceId(d.service_id || '');
+      })
+      .catch((e) => setError(e.message));
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (canAssign) get('/achats/demandes/affectation-options').then(setOptions).catch(() => {});
+  }, [canAssign]);
+
+  const affecter = async () => {
+    try {
+      await post(`/achats/demandes/${id}/affecter`, { responsable_id: responsableId, service_id: serviceId });
+      setEditAffectation(false);
+      toast.success('Demande affectée');
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
 
   const soumettre = async () => {
     try {
@@ -127,6 +162,57 @@ export default function DemandeDetail() {
             </p>
           )}
 
+          <div className="mt-4 rounded-lg border border-slate-200 p-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Affectée à</p>
+              {canAssign && demande.statut !== 'rejetee' && !editAffectation && (
+                <button className="text-xs font-medium text-hq-blue hover:underline" onClick={() => setEditAffectation(true)}>
+                  {demande.responsable_id || demande.service_id ? 'Modifier' : 'Affecter'}
+                </button>
+              )}
+            </div>
+            {!editAffectation && (
+              demande.responsable_id || demande.service_id ? (
+                <div className="mt-1 text-sm text-slate-700">
+                  {demande.responsable_nom && <p className="font-medium">{demande.responsable_nom}</p>}
+                  {demande.service_nom && <p className="text-slate-500">{demande.service_nom}</p>}
+                  {demande.affectee_le && (
+                    <p className="mt-1 text-xs text-slate-400">
+                      le {new Date(demande.affectee_le).toLocaleDateString('fr-FR')}
+                      {demande.affectee_par_nom ? ` par ${demande.affectee_par_nom}` : ''}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="mt-1 text-sm text-amber-600">Non affectée</p>
+              )
+            )}
+            {editAffectation && (
+              <div className="mt-2 space-y-2">
+                <div>
+                  <label className="label">Responsable</label>
+                  <select className="input" value={responsableId} onChange={(e) => setResponsableId(e.target.value)}>
+                    <option value="">— Aucun —</option>
+                    {options.utilisateurs.map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="label">Service</label>
+                  <select className="input" value={serviceId} onChange={(e) => setServiceId(e.target.value)}>
+                    <option value="">— Aucun —</option>
+                    {options.services.map((s) => <option key={s.id} value={s.id}>{s.nom}</option>)}
+                  </select>
+                </div>
+                <div className="flex gap-2">
+                  <button className="btn-primary flex-1" onClick={affecter} disabled={!responsableId && !serviceId}>
+                    <UserCheck size={16} /> Enregistrer
+                  </button>
+                  <button className="btn-ghost" onClick={() => setEditAffectation(false)}>Annuler</button>
+                </div>
+              </div>
+            )}
+          </div>
+
           {demande.statut === 'soumise' && canDecide && (
             <div className="mt-4 space-y-2">
               <label className="label">Commentaire (optionnel)</label>
@@ -146,6 +232,31 @@ export default function DemandeDetail() {
             <div className="mt-4 rounded-lg bg-slate-50 p-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Commentaire de la Direction</p>
               <p className="mt-1 text-sm text-slate-600">{demande.validation.comment}</p>
+            </div>
+          )}
+
+          {(demande.historique?.length > 0 || demande.bons?.length > 0) && (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Historique du traitement</p>
+              <ol className="space-y-2 border-l border-slate-200 pl-3">
+                {demande.historique?.map((h, i) => (
+                  <li key={i} className="text-xs">
+                    <p className="font-medium text-slate-700">{HISTO_LABEL[h.action] || h.action}</p>
+                    <p className="text-slate-400">
+                      {new Date(h.created_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}
+                      {h.user_nom ? ` · ${h.user_nom}` : ''}
+                    </p>
+                  </li>
+                ))}
+                {demande.bons?.map((b) => (
+                  <li key={b.id} className="text-xs">
+                    <button className="font-medium text-hq-blue hover:underline" onClick={() => navigate(`/modules/achats/bons/${b.id}`)}>
+                      Bon de commande {b.numero}
+                    </button>
+                    <p className="text-slate-400">{new Date(b.created_at).toLocaleDateString('fr-FR')}</p>
+                  </li>
+                ))}
+              </ol>
             </div>
           )}
         </section>

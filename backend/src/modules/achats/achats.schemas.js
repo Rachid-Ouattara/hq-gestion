@@ -68,3 +68,12 @@ export const decisionSchema = z.object({
   decision: z.enum(['validated', 'rejected']),
   comment: optionalText,
 });
+
+const optionalUuid = z.preprocess((v) => (v === '' ? null : v), z.string().uuid().optional().nullable());
+
+export const affectationSchema = z
+  .object({
+    responsable_id: optionalUuid,
+    service_id: optionalUuid,
+  })
+  .refine((d) => d.responsable_id || d.service_id);
