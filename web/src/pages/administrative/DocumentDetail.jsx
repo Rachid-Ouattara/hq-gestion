@@ -2,7 +2,8 @@ import DetailSkeleton from '../../components/DetailSkeleton.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import { get, post } from '../../lib/api.js';
+import { get, patch, post } from '../../lib/api.js';
+import { flattenTree } from '../../lib/tree.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
@@ -17,16 +18,20 @@ export default function DocumentDetail() {
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState('');
   const [archives, setArchives] = useState([]);
+  const [archivesOuvertes, setArchivesOuvertes] = useState([]);
   const [selectedArchive, setSelectedArchive] = useState('');
+  const [classementSelection, setClassementSelection] = useState('');
+  const [classementEnCours, setClassementEnCours] = useState(false);
 
   const canUpdate = can('administrative', 'update');
 
   const load = useCallback(() => {
-    get(`/administrative/documents/${id}`).then(setDoc).catch((e) => setError(e.message));
+    get(`/administrative/documents/${id}`).then((d) => { setDoc(d); setClassementSelection(d.archive_id || ''); }).catch((e) => setError(e.message));
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { get('/administrative/archives?statut=ouvert').then(setArchives).catch(() => {}); }, []);
+  useEffect(() => { get('/administrative/archives').then(setArchives).catch(() => {}); }, []);
+  useEffect(() => { get('/administrative/archives?statut=ouvert').then(setArchivesOuvertes).catch(() => {}); }, []);
 
   const archiver = async () => {
     if (!selectedArchive) {
@@ -39,6 +44,20 @@ export default function DocumentDetail() {
       load();
     } catch (e) {
       toast.error(e.message);
+    }
+  };
+
+  const classer = async () => {
+    if (!classementSelection) return;
+    setClassementEnCours(true);
+    try {
+      await patch(`/administrative/documents/${id}`, { archive_id: classementSelection });
+      toast.success('Classement mis à jour');
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setClassementEnCours(false);
     }
   };
 
@@ -74,6 +93,29 @@ export default function DocumentDetail() {
         {doc.description && <p className="mt-3 text-sm text-slate-600">{doc.description}</p>}
       </section>
 
+      {canUpdate && (
+        <section className="card mb-6 p-5">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Classer dans</h2>
+          <p className="mb-3 text-xs text-slate-400">
+            Ranger ce document dans un dossier sans le clôturer — indépendant de son statut.
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[16rem]">
+              <label className="label">Dossier</label>
+              <select className="input" value={classementSelection} onChange={(e) => setClassementSelection(e.target.value)}>
+                <option value="">Sélectionner…</option>
+                {flattenTree(archives).map((a) => (
+                  <option key={a.id} value={a.id}>{'— '.repeat(a.depth)}{a.code} — {a.libelle}</option>
+                ))}
+              </select>
+            </div>
+            <button className="btn-ghost" onClick={classer} disabled={!classementSelection || classementEnCours}>
+              {classementEnCours ? 'Classement…' : 'Classer'}
+            </button>
+          </div>
+        </section>
+      )}
+
       {doc.statut !== 'archive' && canUpdate && (
         <section className="card mb-6 p-5">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Archiver</h2>
@@ -82,12 +124,12 @@ export default function DocumentDetail() {
               <label className="label">Dossier d'archive</label>
               <select className="input" value={selectedArchive} onChange={(e) => setSelectedArchive(e.target.value)}>
                 <option value="">Sélectionner…</option>
-                {archives.map((a) => <option key={a.id} value={a.id}>{a.code} — {a.libelle}</option>)}
+                {archivesOuvertes.map((a) => <option key={a.id} value={a.id}>{a.code} — {a.libelle}</option>)}
               </select>
             </div>
-            <button className="btn-ghost" onClick={archiver} disabled={archives.length === 0}>Archiver</button>
+            <button className="btn-ghost" onClick={archiver} disabled={archivesOuvertes.length === 0}>Archiver</button>
           </div>
-          {archives.length === 0 && <p className="mt-2 text-xs text-slate-400">Aucun dossier d'archive ouvert — créez-en un dans l'onglet Classement & Archivage.</p>}
+          {archivesOuvertes.length === 0 && <p className="mt-2 text-xs text-slate-400">Aucun dossier d'archive ouvert — créez-en un dans l'onglet Classement & Archivage.</p>}
         </section>
       )}
 

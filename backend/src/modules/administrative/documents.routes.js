@@ -60,10 +60,10 @@ router.post(
     if (!parsed.success) throw badRequest('Champs invalides (type et titre requis)');
     const d = parsed.data;
     const { rows } = await query(
-      `INSERT INTO administrative_documents (type_document, titre, description, date_document, date_expiration, created_by)
-       VALUES ($1,$2,$3,COALESCE($4, CURRENT_DATE),$5,$6)
+      `INSERT INTO administrative_documents (type_document, titre, description, date_document, date_expiration, archive_id, created_by)
+       VALUES ($1,$2,$3,COALESCE($4, CURRENT_DATE),$5,$6,$7)
        RETURNING *`,
-      [d.type_document, d.titre, d.description || null, d.date_document || null, d.date_expiration || null, req.user.id]
+      [d.type_document, d.titre, d.description || null, d.date_document || null, d.date_expiration || null, d.archive_id || null, req.user.id]
     );
     await logAudit({ userId: req.user.id, action: 'create', moduleCode: 'administrative', entityType: 'document', entityId: rows[0].id, ip: req.ip });
     res.status(201).json(rows[0]);
@@ -81,9 +81,10 @@ router.patch(
       `UPDATE administrative_documents SET
          type_document = COALESCE($2, type_document), titre = COALESCE($3, titre),
          description = COALESCE($4, description), date_document = COALESCE($5, date_document),
-         date_expiration = COALESCE($6, date_expiration), updated_at = now()
+         date_expiration = COALESCE($6, date_expiration), archive_id = COALESCE($7, archive_id),
+         updated_at = now()
        WHERE id = $1 RETURNING *`,
-      [req.params.id, d.type_document, d.titre, d.description, d.date_document, d.date_expiration]
+      [req.params.id, d.type_document, d.titre, d.description, d.date_document, d.date_expiration, d.archive_id]
     );
     if (!rows[0]) throw notFound('Document introuvable');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'document', entityId: rows[0].id, ip: req.ip });

@@ -9,6 +9,8 @@ export const archiveSchema = z.object({
   emplacement: optionalText,
   responsable_id: z.string().uuid().optional().nullable(),
   observations: optionalText,
+  parent_id: z.string().uuid().optional().nullable(),
+  client_id: z.string().uuid().optional().nullable(),
 });
 
 export const courrierSchema = z.object({
@@ -43,6 +45,7 @@ export const documentSchema = z.object({
   description: optionalText,
   date_document: z.string().optional(),
   date_expiration: z.string().optional().nullable(),
+  archive_id: z.string().uuid().optional().nullable(),
 });
 
 export const agendaSchema = z.object({

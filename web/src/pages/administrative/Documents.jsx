@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { get, post } from '../../lib/api.js';
 import { uploadAttachments } from '../../lib/attachments.js';
+import { flattenTree } from '../../lib/tree.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import DataTable from '../../components/DataTable.jsx';
@@ -10,7 +11,7 @@ import StatusBadge from '../../components/StatusBadge.jsx';
 import SlideOver from '../../components/SlideOver.jsx';
 import { DOCUMENT_STATUT, DOCUMENT_TYPE_LABEL } from './statusMaps.js';
 
-const EMPTY_FORM = { type_document: 'contrat', titre: '', description: '', date_expiration: '' };
+const EMPTY_FORM = { type_document: 'contrat', titre: '', description: '', date_expiration: '', archive_id: '' };
 
 export default function Documents() {
   const { can } = useAuth();
@@ -25,6 +26,7 @@ export default function Documents() {
   const [q, setQ] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [statutFilter, setStatutFilter] = useState('');
+  const [archives, setArchives] = useState([]);
 
   const canCreate = can('administrative', 'create');
 
@@ -37,13 +39,15 @@ export default function Documents() {
     get(`/administrative/documents?${params}`).then(setRows).catch((e) => toast.error(e.message)).finally(() => setLoading(false));
   };
   useEffect(() => { load(); }, [typeFilter, statutFilter]);
+  useEffect(() => { get('/administrative/archives').then(setArchives).catch(() => {}); }, []);
 
   const submit = async () => {
     if (submitting) return;
     setSubmitting(true);
     const aEnvoyer = fichiers;
     try {
-      const created = await post('/administrative/documents', form);
+      const payload = { ...form, archive_id: form.archive_id || null };
+      const created = await post('/administrative/documents', payload);
       setForm(EMPTY_FORM);
       setFichiers([]);
       setOpen(false);
@@ -68,6 +72,7 @@ export default function Documents() {
     { key: 'titre', label: 'Titre' },
     { key: 'type_document', label: 'Type', render: (d) => DOCUMENT_TYPE_LABEL[d.type_document] || d.type_document },
     { key: 'date_document', label: 'Date', render: (d) => new Date(d.date_document).toLocaleDateString('fr-FR') },
+    { key: 'archive_libelle', label: 'Dossier', render: (d) => d.archive_libelle || '—' },
     { key: 'statut', label: 'Statut', render: (d) => <StatusBadge status={d.statut} map={DOCUMENT_STATUT} /> },
   ];
 
@@ -127,6 +132,15 @@ export default function Documents() {
           <div>
             <label className="label">Date d'expiration (optionnel)</label>
             <input className="input" type="date" value={form.date_expiration} onChange={(e) => setForm({ ...form, date_expiration: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Dossier</label>
+            <select className="input" value={form.archive_id} onChange={(e) => setForm({ ...form, archive_id: e.target.value })}>
+              <option value="">— Aucun —</option>
+              {flattenTree(archives).map((a) => (
+                <option key={a.id} value={a.id}>{'— '.repeat(a.depth)}{a.code} — {a.libelle}</option>
+              ))}
+            </select>
           </div>
           <div>
             <label className="label">Pièces jointes (PDF)</label>

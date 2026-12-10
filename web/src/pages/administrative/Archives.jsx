@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { get, post } from '../../lib/api.js';
+import { flattenTree } from '../../lib/tree.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import DataTable from '../../components/DataTable.jsx';
@@ -9,7 +10,15 @@ import StatusBadge from '../../components/StatusBadge.jsx';
 import SlideOver from '../../components/SlideOver.jsx';
 import { ARCHIVE_STATUT } from './statusMaps.js';
 
-const EMPTY_FORM = { code: '', libelle: '', type_support: 'physique', emplacement: '', observations: '' };
+const EMPTY_FORM = {
+  code: '',
+  libelle: '',
+  type_support: 'physique',
+  emplacement: '',
+  observations: '',
+  parent_id: '',
+  client_id: '',
+};
 
 export default function Archives() {
   const { can } = useAuth();
@@ -21,6 +30,8 @@ export default function Archives() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [q, setQ] = useState('');
   const [statutFilter, setStatutFilter] = useState('');
+  const [clients, setClients] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
 
   const canCreate = can('administrative', 'create');
 
@@ -32,22 +43,35 @@ export default function Archives() {
     get(`/administrative/archives?${params}`).then(setRows).catch((e) => toast.error(e.message)).finally(() => setLoading(false));
   };
   useEffect(() => { load(); }, [statutFilter]);
+  useEffect(() => { get('/commercial/clients?is_active=true').then(setClients).catch(() => {}); }, []);
 
   const submit = async () => {
+    if (submitting) return;
+    setSubmitting(true);
     try {
-      await post('/administrative/archives', form);
+      const payload = { ...form, parent_id: form.parent_id || null, client_id: form.client_id || null };
+      await post('/administrative/archives', payload);
       setForm(EMPTY_FORM);
       setOpen(false);
       toast.success('Enregistré');
       load();
     } catch (e) {
       toast.error(e.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
+  const treeRows = flattenTree(rows);
+
   const columns = [
     { key: 'code', label: 'Code' },
-    { key: 'libelle', label: 'Libellé' },
+    {
+      key: 'libelle',
+      label: 'Libellé',
+      render: (a) => <span style={{ paddingLeft: a.depth * 16 }}>{a.libelle}</span>,
+    },
+    { key: 'client_nom', label: 'Client', render: (a) => a.client_nom || '—' },
     { key: 'type_support', label: 'Support', render: (a) => (a.type_support === 'physique' ? 'Physique' : 'Numérique') },
     { key: 'emplacement', label: 'Emplacement', render: (a) => a.emplacement || '—' },
     { key: 'statut', label: 'Statut', render: (a) => <StatusBadge status={a.statut} map={ARCHIVE_STATUT} /> },
@@ -82,7 +106,7 @@ export default function Archives() {
         </select>
       </div>
 
-      <DataTable columns={columns} rows={rows} loading={loading} onRowClick={(r) => navigate(`/modules/administrative/archives/${r.id}`)} emptyLabel="Aucun dossier d'archive." />
+      <DataTable columns={columns} rows={treeRows} loading={loading} onRowClick={(r) => navigate(`/modules/administrative/archives/${r.id}`)} emptyLabel="Aucun dossier d'archive." />
 
       <SlideOver open={open} onClose={() => setOpen(false)} title="Nouveau dossier d'archive">
         <div className="space-y-3">
@@ -109,7 +133,27 @@ export default function Archives() {
             <label className="label">Observations</label>
             <textarea className="input" rows={2} value={form.observations} onChange={(e) => setForm({ ...form, observations: e.target.value })} />
           </div>
-          <button className="btn-primary w-full" onClick={submit} disabled={!form.code.trim() || !form.libelle.trim()}>Enregistrer</button>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Dossier parent</label>
+              <select className="input" value={form.parent_id} onChange={(e) => setForm({ ...form, parent_id: e.target.value })}>
+                <option value="">— Aucun (dossier racine) —</option>
+                {flattenTree(rows).map((a) => (
+                  <option key={a.id} value={a.id}>{'— '.repeat(a.depth)}{a.code} — {a.libelle}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label">Client</label>
+              <select className="input" value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })}>
+                <option value="">— Aucun (dossier interne) —</option>
+                {clients.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+              </select>
+            </div>
+          </div>
+          <button className="btn-primary w-full" onClick={submit} disabled={!form.code.trim() || !form.libelle.trim() || submitting}>
+            {submitting ? 'Enregistrement…' : 'Enregistrer'}
+          </button>
         </div>
       </SlideOver>
     </div>
