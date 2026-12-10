@@ -37,11 +37,13 @@ router.get(
       where.push(`(c.objet ILIKE $${params.length} OR c.correspondant ILIKE $${params.length})`);
     }
     const { rows } = await query(
-      `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom, ag.full_name AS assigne_a_nom
+      `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom, ag.full_name AS assigne_a_nom,
+              cl.nom AS client_nom
          FROM administrative_courrier c
          LEFT JOIN administrative_archives a ON a.id = c.archive_id
          LEFT JOIN users u ON u.id = c.traite_par
          LEFT JOIN users ag ON ag.id = c.assigne_a
+         LEFT JOIN commercial_clients cl ON cl.id = c.client_id
          ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
         ORDER BY c.date_courrier DESC, c.created_at DESC`,
       params
@@ -71,13 +73,15 @@ router.get(
   asyncHandler(async (req, res) => {
     const { rows } = await query(
       `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom, v.full_name AS valide_par_nom,
-              ag.full_name AS assigne_a_nom, orig.numero AS reponse_a_numero, orig.objet AS reponse_a_objet
+              ag.full_name AS assigne_a_nom, orig.numero AS reponse_a_numero, orig.objet AS reponse_a_objet,
+              cl.nom AS client_nom, cl.email AS client_email
          FROM administrative_courrier c
          LEFT JOIN administrative_archives a ON a.id = c.archive_id
          LEFT JOIN users u ON u.id = c.traite_par
          LEFT JOIN users v ON v.id = c.valide_par
          LEFT JOIN users ag ON ag.id = c.assigne_a
          LEFT JOIN administrative_courrier orig ON orig.id = c.reponse_a
+         LEFT JOIN commercial_clients cl ON cl.id = c.client_id
         WHERE c.id = $1`,
       [req.params.id]
     );
@@ -99,12 +103,13 @@ router.post(
     const courrier = await withTransaction(async (client) => {
       const { rows } = await client.query(
         `INSERT INTO administrative_courrier
-           (sens, objet, correspondant, date_courrier, mode_transmission, traite_par, observations, created_by, priorite, date_echeance, assigne_a)
-         VALUES ($1,$2,$3,COALESCE($4, CURRENT_DATE),$5,$6,$7,$6,COALESCE($8,'normale'),$9,$10)
+           (sens, objet, correspondant, date_courrier, mode_transmission, traite_par, observations, created_by, priorite, date_echeance, assigne_a, client_id)
+         VALUES ($1,$2,$3,COALESCE($4, CURRENT_DATE),$5,$6,$7,$6,COALESCE($8,'normale'),$9,$10,$11)
          RETURNING *`,
         [
           c.sens, c.objet, c.correspondant, c.date_courrier || null, c.mode_transmission || null,
           req.user.id, c.observations || null, c.priorite || null, c.date_echeance || null, c.assigne_a || null,
+          c.client_id || null,
         ]
       );
       if (isSelfService) {
@@ -147,9 +152,9 @@ router.patch(
          objet = COALESCE($2, objet), correspondant = COALESCE($3, correspondant),
          date_courrier = COALESCE($4, date_courrier), mode_transmission = COALESCE($5, mode_transmission),
          observations = COALESCE($6, observations), priorite = COALESCE($7, priorite),
-         date_echeance = COALESCE($8, date_echeance), updated_at = now()
+         date_echeance = COALESCE($8, date_echeance), client_id = COALESCE($9, client_id), updated_at = now()
        WHERE id = $1 RETURNING *`,
-      [req.params.id, c.objet, c.correspondant, c.date_courrier, c.mode_transmission, c.observations, c.priorite, c.date_echeance]
+      [req.params.id, c.objet, c.correspondant, c.date_courrier, c.mode_transmission, c.observations, c.priorite, c.date_echeance, c.client_id]
     );
     if (!rows[0]) throw notFound('Courrier introuvable');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: rows[0].id, ip: req.ip });

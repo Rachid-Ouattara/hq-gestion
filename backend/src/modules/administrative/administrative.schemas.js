@@ -23,6 +23,7 @@ export const courrierSchema = z.object({
   priorite: z.enum(['normale', 'urgente']).optional(),
   date_echeance: z.string().optional().nullable(),
   assigne_a: z.string().uuid().optional().nullable(),
+  client_id: z.string().uuid().optional().nullable(),
 });
 
 export const courrierAssignationSchema = z.object({

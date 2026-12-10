@@ -2,7 +2,7 @@ import DetailSkeleton from '../../components/DetailSkeleton.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Reply, Send, XCircle } from 'lucide-react';
-import { get, post } from '../../lib/api.js';
+import { get, patch, post } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
@@ -30,12 +30,20 @@ export default function CourrierDetail() {
   const [assigneSelection, setAssigneSelection] = useState('');
   const [assignationEnCours, setAssignationEnCours] = useState(false);
   const [repondreEnCours, setRepondreEnCours] = useState(false);
+  const [clients, setClients] = useState([]);
+  const [clientSelection, setClientSelection] = useState('');
+  const [clientEnCours, setClientEnCours] = useState(false);
 
   const canUpdate = can('administrative', 'update');
   const canValidate = can('administrative', 'validate');
 
   const load = useCallback(() => {
-    get(`/administrative/courrier/${id}`).then((c) => { setCourrier(c); setAssigneSelection(c.assigne_a || ''); }).catch((e) => setError(e.message));
+    get(`/administrative/courrier/${id}`).then((c) => {
+      setCourrier(c);
+      setAssigneSelection(c.assigne_a || '');
+      setClientSelection(c.client_id || '');
+      setDestinataire((prev) => prev || c.client_email || '');
+    }).catch((e) => setError(e.message));
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
@@ -44,6 +52,10 @@ export default function CourrierDetail() {
     if (!canUpdate) return;
     get('/administrative/courrier/affectation-options').then(setAffectationOptions).catch(() => {});
   }, [canUpdate]);
+  useEffect(() => {
+    if (!canUpdate || courrier?.sens !== 'sortant') return;
+    get('/commercial/clients?is_active=true').then(setClients).catch(() => {});
+  }, [canUpdate, courrier?.sens]);
 
   const avancer = async () => {
     try {
@@ -120,6 +132,22 @@ export default function CourrierDetail() {
     }
   };
 
+  const lierClient = async () => {
+    if (!clientSelection) return;
+    setClientEnCours(true);
+    try {
+      await patch(`/administrative/courrier/${id}`, { client_id: clientSelection });
+      const client = clients.find((c) => c.id === clientSelection);
+      if (client?.email) setDestinataire(client.email);
+      toast.success('Client lié');
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setClientEnCours(false);
+    }
+  };
+
   const repondre = async () => {
     setRepondreEnCours(true);
     try {
@@ -175,6 +203,9 @@ export default function CourrierDetail() {
           <div><dt className="text-slate-400">Échéance de traitement</dt><dd className="text-slate-700">{courrier.date_echeance ? new Date(courrier.date_echeance).toLocaleDateString('fr-FR') : '—'}</dd></div>
           <div><dt className="text-slate-400">Assigné à</dt><dd className="text-slate-700">{courrier.assigne_a_nom || '—'}</dd></div>
           <div><dt className="text-slate-400">Traité par</dt><dd className="text-slate-700">{courrier.traite_par_nom || '—'}</dd></div>
+          {courrier.sens === 'sortant' && (
+            <div><dt className="text-slate-400">Client</dt><dd className="text-slate-700">{courrier.client_nom || '—'}</dd></div>
+          )}
           {courrier.archive_libelle && (
             <div><dt className="text-slate-400">Dossier d'archive</dt><dd className="text-slate-700">{courrier.archive_libelle}</dd></div>
           )}
@@ -289,6 +320,18 @@ export default function CourrierDetail() {
         <section className="card mb-6 p-5">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Envoyer par e-mail</h2>
           <div className="space-y-3">
+            <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-3">
+              <div className="min-w-[14rem] flex-1">
+                <label className="label">Client</label>
+                <select className="input" value={clientSelection} onChange={(e) => setClientSelection(e.target.value)}>
+                  <option value="">Sélectionner…</option>
+                  {clients.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+                </select>
+              </div>
+              <button className="btn-ghost" onClick={lierClient} disabled={!clientSelection || clientEnCours}>
+                {clientEnCours ? 'Liaison…' : 'Lier et pré-remplir l\'e-mail'}
+              </button>
+            </div>
             <div>
               <label className="label">Destinataire</label>
               <input
@@ -298,6 +341,9 @@ export default function CourrierDetail() {
                 value={destinataire}
                 onChange={(e) => setDestinataire(e.target.value)}
               />
+              {courrier.client_nom && courrier.client_email && destinataire === courrier.client_email && (
+                <p className="mt-1 text-xs text-slate-400">Pré-rempli depuis la fiche client « {courrier.client_nom} » — modifiable.</p>
+              )}
             </div>
             <div>
               <label className="label">Message (optionnel)</label>

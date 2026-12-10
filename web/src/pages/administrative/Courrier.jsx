@@ -23,6 +23,7 @@ const EMPTY_FORM = {
   priorite: 'normale',
   date_echeance: '',
   assigne_a: '',
+  client_id: '',
 };
 
 export default function Courrier({ sens }) {
@@ -38,6 +39,7 @@ export default function Courrier({ sens }) {
   const [q, setQ] = useState('');
   const [statutFilter, setStatutFilter] = useState('');
   const [affectationOptions, setAffectationOptions] = useState([]);
+  const [clients, setClients] = useState([]);
 
   const canCreate = can('administrative', 'create');
   const canUpdate = can('administrative', 'update');
@@ -64,12 +66,17 @@ export default function Courrier({ sens }) {
     get('/administrative/courrier/affectation-options').then(setAffectationOptions).catch(() => {});
   }, [canUpdate]);
 
+  useEffect(() => {
+    if (sens !== 'sortant') return;
+    get('/commercial/clients?is_active=true').then(setClients).catch(() => {});
+  }, [sens]);
+
   const submit = async () => {
     if (submitting) return;
     setSubmitting(true);
     const aEnvoyer = fichiers;
     try {
-      const payload = { ...form, sens, date_echeance: form.date_echeance || null, assigne_a: form.assigne_a || null };
+      const payload = { ...form, sens, date_echeance: form.date_echeance || null, assigne_a: form.assigne_a || null, client_id: form.client_id || null };
       const created = await post('/administrative/courrier', payload);
       setForm(EMPTY_FORM);
       setFichiers([]);
@@ -152,6 +159,18 @@ export default function Courrier({ sens }) {
             <label className="label">{labels.correspondant}</label>
             <input className="input" value={form.correspondant} onChange={(e) => setForm({ ...form, correspondant: e.target.value })} />
           </div>
+          {sens === 'sortant' && (
+            <div>
+              <label className="label">Client (optionnel)</label>
+              <select className="input" value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })}>
+                <option value="">— Aucun —</option>
+                {clients.map((cl) => <option key={cl.id} value={cl.id}>{cl.nom}</option>)}
+              </select>
+              <p className="mt-1 text-xs text-slate-400">
+                Lier ce courrier à un client pré-remplit son e-mail à l'étape d'envoi.
+              </p>
+            </div>
+          )}
           <div>
             <label className="label">Mode de transmission</label>
             <input className="input" placeholder="Physique, e-mail, fax…" value={form.mode_transmission} onChange={(e) => setForm({ ...form, mode_transmission: e.target.value })} />
