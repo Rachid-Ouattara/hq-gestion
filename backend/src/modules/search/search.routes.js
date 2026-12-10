@@ -55,11 +55,11 @@ const CATEGORIES = [
     key: 'ecoles_partenaires',
     label: 'Écoles partenaires',
     moduleCode: 'formation',
-    sql: `SELECT id, nom, ville
+    sql: `SELECT id, nom, ville, code
             FROM formation_ecoles
-           WHERE nom ILIKE $1
+           WHERE nom ILIKE $1 OR code ILIKE $1
            ORDER BY nom LIMIT 5`,
-    toResult: (r) => ({ label: r.nom, sublabel: r.ville || 'École partenaire', url: `/modules/formation/ecoles/${r.id}` }),
+    toResult: (r) => ({ label: r.nom, sublabel: [r.code, r.ville].filter(Boolean).join(' · ') || 'École partenaire', url: `/modules/formation/ecoles/${r.id}` }),
   },
   {
     key: 'documents',

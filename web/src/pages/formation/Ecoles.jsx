@@ -46,8 +46,10 @@ function ListeEcoles() {
   };
 
   const columns = [
+    { key: 'code', label: 'ID', render: (r) => <span className="font-mono text-xs">{r.code}</span> },
     { key: 'nom', label: 'École' },
     { key: 'ville', label: 'Ville' },
+    { key: 'pays', label: 'Pays', render: (r) => r.pays || '—' },
     { key: 'contact_nom', label: 'Contact', render: (r) => r.contact_nom || '—' },
     { key: 'contact_telephone', label: 'Téléphone', render: (r) => r.contact_telephone || '—' },
     { key: 'statut_partenariat', label: 'Statut', render: (r) => <StatusBadge status={r.statut_partenariat} map={ECOLE_STATUT} /> },

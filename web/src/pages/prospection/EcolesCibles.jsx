@@ -9,7 +9,7 @@ import StatusBadge from '../../components/StatusBadge.jsx';
 import SlideOver from '../../components/SlideOver.jsx';
 import { ECOLE_CIBLE_STATUT } from './statusMaps.js';
 
-const EMPTY_FORM = { campagne_id: '', groupe_id: '', nom: '', ville: '', contact_nom: '', contact_telephone: '', contact_email: '' };
+const EMPTY_FORM = { campagne_id: '', groupe_id: '', nom: '', ville: '', pays: 'Burkina Faso', adresse: '', contact_nom: '', contact_telephone: '', contact_email: '' };
 
 export default function EcolesCibles() {
   const { can } = useAuth();
@@ -184,9 +184,19 @@ export default function EcolesCibles() {
             <label className="label">Nom de l'école</label>
             <input className="input" value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} />
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Ville</label>
+              <input className="input" value={form.ville} onChange={(e) => setForm({ ...form, ville: e.target.value })} />
+            </div>
+            <div>
+              <label className="label">Pays</label>
+              <input className="input" value={form.pays} onChange={(e) => setForm({ ...form, pays: e.target.value })} />
+            </div>
+          </div>
           <div>
-            <label className="label">Ville</label>
-            <input className="input" value={form.ville} onChange={(e) => setForm({ ...form, ville: e.target.value })} />
+            <label className="label">Adresse</label>
+            <input className="input" value={form.adresse} onChange={(e) => setForm({ ...form, adresse: e.target.value })} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

@@ -20,7 +20,7 @@ router.get(
     }
     if (req.query.q) {
       params.push(`%${req.query.q}%`);
-      where.push(`(nom ILIKE $${params.length} OR ville ILIKE $${params.length})`);
+      where.push(`(nom ILIKE $${params.length} OR ville ILIKE $${params.length} OR code ILIKE $${params.length})`);
     }
     const { rows } = await query(
       `SELECT * FROM formation_ecoles
@@ -51,7 +51,21 @@ router.get(
       'SELECT * FROM formation_classes WHERE ecole_id = $1 ORDER BY nom ASC',
       [req.params.id]
     );
-    res.json({ ...rows[0], salles, classes });
+    // Historique de prospection conservé (rapport ERP §6.1) : école ciblée
+    // d'origine, campagne et rapports de visite.
+    const { rows: prospection } = await query(
+      `SELECT e.id, e.statut, e.created_at, c.nom AS campagne_nom,
+              COALESCE((SELECT json_agg(json_build_object(
+                         'id', r.id, 'numero', r.numero, 'date_contact', r.date_contact,
+                         'resume', r.resume, 'resultat', r.resultat) ORDER BY r.date_contact DESC)
+                          FROM prospection_rapports r WHERE r.ecole_cible_id = e.id), '[]') AS rapports
+         FROM prospection_ecoles_cibles e
+         JOIN prospection_campagnes c ON c.id = e.campagne_id
+        WHERE e.ecole_partenaire_id = $1
+        ORDER BY e.created_at ASC`,
+      [req.params.id]
+    );
+    res.json({ ...rows[0], salles, classes, prospection });
   })
 );
 

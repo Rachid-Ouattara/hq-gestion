@@ -34,8 +34,12 @@ export default function EcoleCibleDetail() {
 
   const changerStatut = async (statut) => {
     try {
-      await patch(`/prospection/ecoles-cibles/${id}/statut`, { statut });
-      toast.success('Mis à jour');
+      const res = await patch(`/prospection/ecoles-cibles/${id}/statut`, { statut });
+      if (res?.ecole_partenaire) {
+        toast.success(`École ajoutée aux écoles partenaires (${res.ecole_partenaire.code})`);
+      } else {
+        toast.success('Mis à jour');
+      }
       load();
     } catch (e) {
       toast.error(e.message);
@@ -105,7 +109,15 @@ export default function EcoleCibleDetail() {
             <div><dt className="text-slate-400">Contact</dt><dd className="text-slate-700">{ecole.contact_nom || '—'}</dd></div>
             <div><dt className="text-slate-400">Téléphone</dt><dd className="text-slate-700">{ecole.contact_telephone || '—'}</dd></div>
             <div><dt className="text-slate-400">E-mail</dt><dd className="text-slate-700">{ecole.contact_email || '—'}</dd></div>
+            <div><dt className="text-slate-400">Pays</dt><dd className="text-slate-700">{ecole.pays || '—'}</dd></div>
+            <div className="col-span-2"><dt className="text-slate-400">Adresse</dt><dd className="text-slate-700">{ecole.adresse || '—'}</dd></div>
           </dl>
+          {!ecole.ecole_partenaire_id && ecole.statut !== 'partenaire' && (
+            <p className="mt-3 rounded-lg bg-hq-blue-light/50 px-3 py-2 text-xs text-slate-600">
+              Au passage au statut « Partenaire », l'école sera ajoutée automatiquement aux écoles partenaires,
+              avec ces informations, ses photos et ses rapports de visite.
+            </p>
+          )}
           {ecole.notes && <p className="mt-3 text-sm text-slate-600">{ecole.notes}</p>}
           <div className="mt-4 border-t border-slate-100 pt-4">
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Photos (enregistrement, repérage)</h3>

@@ -6,6 +6,7 @@ import { requirePermission } from '../../middleware/rbac.js';
 import { logAudit } from '../../middleware/audit.js';
 import { query, withTransaction } from '../../db/pool.js';
 import { ecoleCibleSchema } from './prospection.schemas.js';
+import { convertirEnPartenaire } from './conversion.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -74,10 +75,10 @@ router.post(
     if (!parsed.success) throw badRequest('Champs invalides (campagne et nom requis)');
     const e = parsed.data;
     const { rows } = await query(
-      `INSERT INTO prospection_ecoles_cibles (campagne_id, groupe_id, nom, ville, contact_nom, contact_telephone, contact_email, notes, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      `INSERT INTO prospection_ecoles_cibles (campagne_id, groupe_id, nom, ville, contact_nom, contact_telephone, contact_email, notes, created_by, pays, adresse)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
        RETURNING *`,
-      [e.campagne_id, e.groupe_id || null, e.nom, e.ville || null, e.contact_nom || null, e.contact_telephone || null, e.contact_email || null, e.notes || null, req.user.id]
+      [e.campagne_id, e.groupe_id || null, e.nom, e.ville || null, e.contact_nom || null, e.contact_telephone || null, e.contact_email || null, e.notes || null, req.user.id, e.pays || null, e.adresse || null]
     );
     await logAudit({ userId: req.user.id, action: 'create', moduleCode: 'prospection', entityType: 'ecole_cible', entityId: rows[0].id, ip: req.ip });
     res.status(201).json(rows[0]);
@@ -95,9 +96,10 @@ router.patch(
       `UPDATE prospection_ecoles_cibles SET
          groupe_id = COALESCE($2, groupe_id), nom = COALESCE($3, nom), ville = COALESCE($4, ville),
          contact_nom = COALESCE($5, contact_nom), contact_telephone = COALESCE($6, contact_telephone),
-         contact_email = COALESCE($7, contact_email), notes = COALESCE($8, notes), updated_at = now()
+         contact_email = COALESCE($7, contact_email), notes = COALESCE($8, notes),
+         pays = COALESCE($9, pays), adresse = COALESCE($10, adresse), updated_at = now()
        WHERE id = $1 RETURNING *`,
-      [req.params.id, e.groupe_id, e.nom, e.ville, e.contact_nom, e.contact_telephone, e.contact_email, e.notes]
+      [req.params.id, e.groupe_id, e.nom, e.ville, e.contact_nom, e.contact_telephone, e.contact_email, e.notes, e.pays, e.adresse]
     );
     if (!rows[0]) throw notFound('École cible introuvable');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'prospection', entityType: 'ecole_cible', entityId: rows[0].id, ip: req.ip });
@@ -113,15 +115,31 @@ router.patch(
     const valides = ['a_contacter', 'contacte', 'interesse', 'en_negociation', 'partenaire', 'refuse', 'abandonne'];
     if (!valides.includes(statut)) throw badRequest('Statut invalide');
     const terminal = ['partenaire', 'refuse', 'abandonne'].includes(statut);
-    const { rows } = await query(
-      `UPDATE prospection_ecoles_cibles
-          SET statut = $2, date_relance = CASE WHEN $3 THEN NULL ELSE date_relance END, updated_at = now()
-        WHERE id = $1 RETURNING *`,
-      [req.params.id, statut, terminal]
-    );
-    if (!rows[0]) throw notFound('École cible introuvable');
-    await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'prospection', entityType: 'ecole_cible', entityId: rows[0].id, details: { statut }, ip: req.ip });
-    res.json(rows[0]);
+
+    // Déclarer une école « partenaire » l'inscrit automatiquement dans la
+    // liste des écoles partenaires (rapport ERP §6.1), dans la même transaction.
+    const { cible, ecolePartenaire } = await withTransaction(async (client) => {
+      const { rows: current } = await client.query('SELECT * FROM prospection_ecoles_cibles WHERE id = $1 FOR UPDATE', [req.params.id]);
+      if (!current[0]) throw notFound('École cible introuvable');
+      const { rows } = await client.query(
+        `UPDATE prospection_ecoles_cibles
+            SET statut = $2, date_relance = CASE WHEN $3 THEN NULL ELSE date_relance END, updated_at = now()
+          WHERE id = $1 RETURNING *`,
+        [req.params.id, statut, terminal]
+      );
+      let fe = null;
+      if (statut === 'partenaire' && !current[0].ecole_partenaire_id) {
+        fe = await convertirEnPartenaire(client, rows[0], req.user.id);
+        rows[0].ecole_partenaire_id = fe.id;
+      }
+      return { cible: rows[0], ecolePartenaire: fe };
+    });
+
+    await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'prospection', entityType: 'ecole_cible', entityId: cible.id, details: { statut }, ip: req.ip });
+    if (ecolePartenaire) {
+      await logAudit({ userId: req.user.id, action: 'create', moduleCode: 'formation', entityType: 'ecole', entityId: ecolePartenaire.id, details: { depuis_ecole_cible: cible.id }, ip: req.ip });
+    }
+    res.json({ ...cible, ecole_partenaire: ecolePartenaire });
   })
 );
 
@@ -216,19 +234,9 @@ router.post(
       const cible = rows[0];
       if (cible.statut !== 'partenaire') throw badRequest('L\'école doit être au statut "partenaire" avant conversion');
       if (cible.ecole_partenaire_id) throw conflict('Cette école cible a déjà été convertie');
-      if (!cible.ville) throw badRequest('Renseignez la ville avant de convertir cette école');
-
-      const { rows: fe } = await client.query(
-        `INSERT INTO formation_ecoles (nom, ville, contact_nom, contact_telephone, contact_email, statut_partenariat, date_debut_partenariat, notes, created_by)
-         VALUES ($1,$2,$3,$4,$5,'actif',CURRENT_DATE,$6,$7)
-         RETURNING *`,
-        [cible.nom, cible.ville, cible.contact_nom, cible.contact_telephone, cible.contact_email, cible.notes, req.user.id]
-      );
-      await client.query(
-        'UPDATE prospection_ecoles_cibles SET ecole_partenaire_id = $2, updated_at = now() WHERE id = $1',
-        [cible.id, fe[0].id]
-      );
-      return fe[0];
+      // Conserve la conversion manuelle pour les écoles passées « partenaire »
+      // avant l'automatisme (ou dont la ville manquait à ce moment-là).
+      return convertirEnPartenaire(client, cible, req.user.id);
     });
 
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'prospection', entityType: 'conversion', entityId: req.params.id, details: { ecole_partenaire_id: ecole.id }, ip: req.ip });

@@ -23,6 +23,8 @@ export const ecoleCibleSchema = z.object({
   groupe_id: z.string().uuid().optional().nullable(),
   nom: z.string().trim().min(2),
   ville: optionalText,
+  pays: optionalText,
+  adresse: optionalText,
   contact_nom: optionalText,
   contact_telephone: optionalText,
   contact_email: z.string().trim().email().optional().nullable().or(z.literal('')),

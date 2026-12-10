@@ -70,8 +70,9 @@ export default function EcoleDetail() {
           <div className="mb-1 flex items-center gap-2">
             <h1 className="text-2xl font-semibold text-hq-blue">{ecole.nom}</h1>
             <StatusBadge status={ecole.statut_partenariat} map={ECOLE_STATUT} />
+            {ecole.code && <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-600">{ecole.code}</span>}
           </div>
-          <p className="text-sm text-slate-500">{ecole.ville}{ecole.contact_nom ? ` · ${ecole.contact_nom}` : ''}{ecole.contact_telephone ? ` · ${ecole.contact_telephone}` : ''}</p>
+          <p className="text-sm text-slate-500">{ecole.ville}{ecole.pays ? `, ${ecole.pays}` : ''}{ecole.contact_nom ? ` · ${ecole.contact_nom}` : ''}{ecole.contact_telephone ? ` · ${ecole.contact_telephone}` : ''}</p>
         </div>
         {canCreate && (
           <button className="btn-primary" onClick={() => setOpen(true)}>
@@ -140,6 +141,33 @@ export default function EcoleDetail() {
         </table>
         {ecole.classes.length === 0 && <p className="py-6 text-center text-sm text-slate-400">Aucune classe enregistrée.</p>}
       </section>
+
+      {ecole.prospection?.length > 0 && (
+        <section className="card mt-6 p-5">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Historique de prospection</h2>
+          {ecole.prospection.map((p) => (
+            <div key={p.id} className="mb-4 last:mb-0">
+              <p className="text-sm text-slate-700">
+                Campagne <span className="font-medium">{p.campagne_nom}</span>
+                <span className="text-slate-400"> · ciblée le {new Date(p.created_at).toLocaleDateString('fr-FR')}</span>
+              </p>
+              {p.rapports.length === 0 ? (
+                <p className="mt-1 text-xs text-slate-400">Aucun rapport de visite.</p>
+              ) : (
+                <ul className="mt-2 space-y-2 border-l border-slate-200 pl-3">
+                  {p.rapports.map((r) => (
+                    <li key={r.id} className="text-sm">
+                      <p className="text-xs text-slate-400">{r.numero} · {new Date(r.date_contact).toLocaleDateString('fr-FR')}</p>
+                      <p className="text-slate-700">{r.resume}</p>
+                      {r.resultat && <p className="text-xs text-slate-500">Résultat : {r.resultat}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
 
       <div className="mt-6">
         <AttachmentsPanel moduleCode="formation" entityType="ecole" entityId={id} />
