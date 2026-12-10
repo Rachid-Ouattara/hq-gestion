@@ -21,6 +21,7 @@ export default function Notes() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [fichiers, setFichiers] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
   const [q, setQ] = useState('');
   const [statutFilter, setStatutFilter] = useState('');
 
@@ -36,18 +37,27 @@ export default function Notes() {
   useEffect(() => { load(); }, [statutFilter]);
 
   const submit = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    const aEnvoyer = fichiers;
     try {
       const created = await post('/administrative/notes', form);
-      if (fichiers.length) {
-        await uploadAttachments(fichiers, { module_code: 'administrative', entity_type: 'note', entity_id: created.id });
-      }
       setForm(EMPTY_FORM);
       setFichiers([]);
       setOpen(false);
       toast.success('Enregistré');
       load();
+      if (aEnvoyer.length) {
+        try {
+          await uploadAttachments(aEnvoyer, { module_code: 'administrative', entity_type: 'note', entity_id: created.id });
+        } catch (e) {
+          toast.error(`Note enregistrée, mais l'ajout des pièces jointes a échoué : ${e.message}`);
+        }
+      }
     } catch (e) {
       toast.error(e.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -114,8 +124,8 @@ export default function Notes() {
               onChange={(e) => setFichiers(Array.from(e.target.files || []))}
             />
           </div>
-          <button className="btn-primary w-full" onClick={submit} disabled={!form.objet.trim() || !form.contenu.trim()}>
-            Enregistrer en brouillon
+          <button className="btn-primary w-full" onClick={submit} disabled={!form.objet.trim() || !form.contenu.trim() || submitting}>
+            {submitting ? 'Enregistrement…' : 'Enregistrer en brouillon'}
           </button>
         </div>
       </SlideOver>

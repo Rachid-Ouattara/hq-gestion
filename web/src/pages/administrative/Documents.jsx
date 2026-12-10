@@ -21,6 +21,7 @@ export default function Documents() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [fichiers, setFichiers] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
   const [q, setQ] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [statutFilter, setStatutFilter] = useState('');
@@ -38,18 +39,27 @@ export default function Documents() {
   useEffect(() => { load(); }, [typeFilter, statutFilter]);
 
   const submit = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    const aEnvoyer = fichiers;
     try {
       const created = await post('/administrative/documents', form);
-      if (fichiers.length) {
-        await uploadAttachments(fichiers, { module_code: 'administrative', entity_type: 'document', entity_id: created.id });
-      }
       setForm(EMPTY_FORM);
       setFichiers([]);
       setOpen(false);
       toast.success('Enregistré');
       load();
+      if (aEnvoyer.length) {
+        try {
+          await uploadAttachments(aEnvoyer, { module_code: 'administrative', entity_type: 'document', entity_id: created.id });
+        } catch (e) {
+          toast.error(`Document enregistré, mais l'ajout des pièces jointes a échoué : ${e.message}`);
+        }
+      }
     } catch (e) {
       toast.error(e.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -128,7 +138,9 @@ export default function Documents() {
               onChange={(e) => setFichiers(Array.from(e.target.files || []))}
             />
           </div>
-          <button className="btn-primary w-full" onClick={submit} disabled={!form.titre.trim()}>Enregistrer</button>
+          <button className="btn-primary w-full" onClick={submit} disabled={!form.titre.trim() || submitting}>
+            {submitting ? 'Enregistrement…' : 'Enregistrer'}
+          </button>
         </div>
       </SlideOver>
     </div>

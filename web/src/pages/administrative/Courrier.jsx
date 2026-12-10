@@ -34,6 +34,7 @@ export default function Courrier({ sens }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [fichiers, setFichiers] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
   const [q, setQ] = useState('');
   const [statutFilter, setStatutFilter] = useState('');
   const [affectationOptions, setAffectationOptions] = useState([]);
@@ -64,19 +65,28 @@ export default function Courrier({ sens }) {
   }, [canUpdate]);
 
   const submit = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    const aEnvoyer = fichiers;
     try {
       const payload = { ...form, sens, date_echeance: form.date_echeance || null, assigne_a: form.assigne_a || null };
       const created = await post('/administrative/courrier', payload);
-      if (fichiers.length) {
-        await uploadAttachments(fichiers, { module_code: 'administrative', entity_type: 'courrier', entity_id: created.id });
-      }
       setForm(EMPTY_FORM);
       setFichiers([]);
       setOpen(false);
       toast.success('Enregistré');
       load();
+      if (aEnvoyer.length) {
+        try {
+          await uploadAttachments(aEnvoyer, { module_code: 'administrative', entity_type: 'courrier', entity_id: created.id });
+        } catch (e) {
+          toast.error(`Courrier enregistré, mais l'ajout des pièces jointes a échoué : ${e.message}`);
+        }
+      }
     } catch (e) {
       toast.error(e.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -181,8 +191,8 @@ export default function Courrier({ sens }) {
               onChange={(e) => setFichiers(Array.from(e.target.files || []))}
             />
           </div>
-          <button className="btn-primary w-full" onClick={submit} disabled={!form.objet.trim() || !form.correspondant.trim()}>
-            Enregistrer
+          <button className="btn-primary w-full" onClick={submit} disabled={!form.objet.trim() || !form.correspondant.trim() || submitting}>
+            {submitting ? 'Enregistrement…' : 'Enregistrer'}
           </button>
         </div>
       </SlideOver>
