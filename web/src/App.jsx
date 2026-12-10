@@ -62,6 +62,7 @@ import Presences from './pages/rh/Presences.jsx';
 import CommercialLayout from './pages/commercial/CommercialLayout.jsx';
 import CommercialApercu from './pages/commercial/Apercu.jsx';
 import Clients from './pages/commercial/Clients.jsx';
+import ClientDetail from './pages/commercial/ClientDetail.jsx';
 import Devis from './pages/commercial/Devis.jsx';
 import DevisDetail from './pages/commercial/DevisDetail.jsx';
 import Commandes from './pages/commercial/Commandes.jsx';
@@ -183,6 +184,7 @@ export default function App() {
             <Route path="modules/commercial" element={<CommercialLayout />}>
               <Route index element={<CommercialApercu />} />
               <Route path="clients" element={<Clients />} />
+              <Route path="clients/:id" element={<ClientDetail />} />
               <Route path="devis" element={<Devis />} />
               <Route path="devis/:id" element={<DevisDetail />} />
               <Route path="commandes" element={<Commandes />} />

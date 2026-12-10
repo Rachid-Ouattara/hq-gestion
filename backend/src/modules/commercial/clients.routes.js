@@ -22,9 +22,20 @@ router.get(
       where.push(`is_active = $${params.length}`);
     }
     const { rows } = await query(
-      `SELECT * FROM commercial_clients
+      `SELECT c.*, COALESCE(f.ca_facture, 0) AS ca_facture, COALESCE(e.ca_encaisse, 0) AS ca_encaisse
+         FROM commercial_clients c
+         LEFT JOIN (
+           SELECT client_id, SUM(montant_total) AS ca_facture
+             FROM commercial_factures WHERE statut != 'annulee' GROUP BY client_id
+         ) f ON f.client_id = c.id
+         LEFT JOIN (
+           SELECT fa.client_id, SUM(enc.montant) AS ca_encaisse
+             FROM commercial_encaissements enc
+             JOIN commercial_factures fa ON fa.id = enc.facture_id
+            GROUP BY fa.client_id
+         ) e ON e.client_id = c.id
         ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-        ORDER BY nom ASC`,
+        ORDER BY COALESCE(f.ca_facture, 0) DESC, c.nom ASC`,
       params
     );
     res.json(rows);
@@ -37,7 +48,23 @@ router.get(
   asyncHandler(async (req, res) => {
     const { rows } = await query('SELECT * FROM commercial_clients WHERE id = $1', [req.params.id]);
     if (!rows[0]) throw notFound('Client introuvable');
-    res.json(rows[0]);
+
+    const { rows: factures } = await query(
+      `SELECT f.*, COALESCE(e.total_encaisse, 0) AS total_encaisse,
+              f.montant_total - COALESCE(e.total_encaisse, 0) AS solde
+         FROM commercial_factures f
+         LEFT JOIN (
+           SELECT facture_id, SUM(montant) AS total_encaisse
+             FROM commercial_encaissements GROUP BY facture_id
+         ) e ON e.facture_id = f.id
+        WHERE f.client_id = $1
+        ORDER BY f.date_facture DESC, f.created_at DESC`,
+      [req.params.id]
+    );
+    const caFacture = factures.filter((f) => f.statut !== 'annulee').reduce((sum, f) => sum + Number(f.montant_total), 0);
+    const caEncaisse = factures.reduce((sum, f) => sum + Number(f.total_encaisse), 0);
+
+    res.json({ ...rows[0], factures, ca_facture: caFacture, ca_encaisse: caEncaisse });
   })
 );
 

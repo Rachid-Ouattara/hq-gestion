@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { get, post, patch } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -13,9 +14,14 @@ const ACTIVE_MAP = {
   false: { label: 'Inactif', className: 'bg-slate-100 text-slate-500' },
 };
 
+function fmt(n) {
+  return Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 2 });
+}
+
 export default function Clients() {
   const { can } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
@@ -52,15 +58,18 @@ export default function Clients() {
   const columns = [
     { key: 'nom', label: 'Nom' },
     { key: 'contact_nom', label: 'Contact', render: (r) => r.contact_nom || '—' },
-    { key: 'telephone', label: 'Téléphone', render: (r) => r.telephone || '—' },
-    { key: 'email', label: 'E-mail', render: (r) => r.email || '—' },
+    { key: 'ca_facture', label: 'CA facturé', render: (r) => fmt(r.ca_facture) },
+    { key: 'ca_encaisse', label: 'CA encaissé', render: (r) => fmt(r.ca_encaisse) },
     { key: 'is_active', label: 'Statut', render: (r) => <StatusBadge status={String(r.is_active)} map={ACTIVE_MAP} /> },
     ...(canUpdate
       ? [{
           key: 'actions',
           label: '',
           render: (r) => (
-            <button className="text-xs text-hq-blue hover:underline" onClick={() => toggle(r)}>
+            <button
+              className="text-xs text-hq-blue hover:underline"
+              onClick={(e) => { e.stopPropagation(); toggle(r); }}
+            >
               {r.is_active ? 'Désactiver' : 'Activer'}
             </button>
           ),
@@ -79,7 +88,7 @@ export default function Clients() {
         )}
       </div>
 
-      <DataTable columns={columns} rows={rows} loading={loading} emptyLabel="Aucun client enregistré." />
+      <DataTable columns={columns} rows={rows} loading={loading} onRowClick={(r) => navigate(r.id)} emptyLabel="Aucun client enregistré." />
 
       <SlideOver open={open} onClose={() => setOpen(false)} title="Nouveau client">
         <div className="space-y-3">
