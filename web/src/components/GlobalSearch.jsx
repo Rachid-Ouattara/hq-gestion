@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, X } from 'lucide-react';
 import { get } from '../lib/api.js';
 
-export default function GlobalSearch() {
+export default function GlobalSearch({ compact = false }) {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -58,14 +58,24 @@ export default function GlobalSearch() {
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-300 hover:bg-white/10 hover:text-white"
-      >
-        <Search size={16} />
-        <span className="flex-1 text-left">Rechercher…</span>
-        <span className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-slate-400">⌘K</span>
-      </button>
+      {compact ? (
+        <button
+          onClick={() => setOpen(true)}
+          title="Rechercher (Ctrl+K)"
+          className="mx-2 mb-2 flex items-center justify-center rounded-lg border border-white/10 bg-white/5 py-2 text-slate-300 hover:bg-white/10 hover:text-white"
+        >
+          <Search size={16} />
+        </button>
+      ) : (
+        <button
+          onClick={() => setOpen(true)}
+          className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-slate-300 hover:bg-white/10 hover:text-white"
+        >
+          <Search size={16} />
+          <span className="flex-1 text-left">Rechercher…</span>
+          <span className="rounded border border-white/10 px-1.5 py-0.5 text-[10px] text-slate-400">⌘K</span>
+        </button>
+      )}
 
       {open && createPortal(
         <div className="fixed inset-0 z-50">

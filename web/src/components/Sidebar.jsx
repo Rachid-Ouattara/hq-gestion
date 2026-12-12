@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Building2, ChevronRight, LayoutDashboard, ShieldCheck, UserCog, LogOut, X } from 'lucide-react';
+import {
+  Building2, ChevronRight, LayoutDashboard, LogOut, PanelLeftClose, PanelLeftOpen, ShieldCheck, UserCog, X,
+} from 'lucide-react';
 import { get } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { moduleIcon } from '../lib/moduleIcons.js';
@@ -8,9 +10,37 @@ import { moduleItemPath, moduleNavItems } from '../lib/moduleNav.js';
 import NotificationBell from './NotificationBell.jsx';
 import GlobalSearch from './GlobalSearch.jsx';
 
-const topLinkClass = ({ isActive }) =>
-  `flex items-center gap-3 rounded-lg border-l-2 px-3 py-2 text-sm transition-colors ${
-    isActive
+const COLLAPSED_KEY = 'hq.sidebar.reduit';
+
+// Préférence de l'utilisateur (navigateur) : menu réduit en colonne d'icônes.
+// Le stockage peut être indisponible (navigation privée) : on retombe alors
+// sur le menu complet.
+function readCollapsed() {
+  try { return localStorage.getItem(COLLAPSED_KEY) === '1'; } catch { return false; }
+}
+function writeCollapsed(value) {
+  try { localStorage.setItem(COLLAPSED_KEY, value ? '1' : '0'); } catch { /* ignoré */ }
+}
+
+/** Vrai sur grand écran (≥ lg) : la colonne réduite n'existe que là ; sur
+ * mobile le menu reste un tiroir complet. */
+function useIsDesktop() {
+  const query = '(min-width: 1024px)';
+  const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const mql = window.matchMedia(query);
+    const onChange = (e) => setMatches(e.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+  return matches;
+}
+
+const rowClass = (active, rail) =>
+  `flex items-center gap-3 rounded-lg border-l-2 py-2 text-sm transition-colors ${
+    rail ? 'justify-center px-0' : 'px-3'
+  } ${
+    active
       ? 'border-hq-orange bg-white/15 text-white'
       : 'border-transparent text-slate-300 hover:bg-white/10 hover:text-white'
   }`;
@@ -65,21 +95,44 @@ function SubNav({ code, items, segment }) {
   );
 }
 
+/** Première page d'un module (son Aperçu en général) : cible du clic sur son nom. */
+function firstPath(code, items) {
+  const first = items[0]?.children ? items[0].children[0] : items[0];
+  return first ? moduleItemPath(code, first) : `/modules/${code}`;
+}
+
 export default function Sidebar({ open, onClose }) {
   const { user, can, logout } = useAuth();
   const location = useLocation();
+  const isDesktop = useIsDesktop();
   const [modules, setModules] = useState([]);
   const [unreadByModule, setUnreadByModule] = useState({});
   const [aUneEquipe, setAUneEquipe] = useState(false);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const rail = collapsed && isDesktop;
 
   const currentModule = moduleFromPath(location.pathname);
   const currentSegment = location.pathname.split('/')[3] || '';
-  // Un seul module déplié à la fois (accordéon) : celui de la page courante,
-  // ou celui que l'utilisateur vient d'ouvrir.
-  const [expanded, setExpanded] = useState(currentModule);
+
+  // Plusieurs modules peuvent être dépliés ; celui de la page courante l'est
+  // toujours à l'arrivée sur une de ses pages.
+  const [expanded, setExpanded] = useState(() => new Set(currentModule ? [currentModule] : []));
   useEffect(() => {
-    if (currentModule) setExpanded(currentModule);
+    if (currentModule) setExpanded((s) => (s.has(currentModule) ? s : new Set(s).add(currentModule)));
   }, [currentModule]);
+  const toggle = (code) =>
+    setExpanded((s) => {
+      const next = new Set(s);
+      if (next.has(code)) next.delete(code); else next.add(code);
+      return next;
+    });
+
+  const toggleCollapsed = () => {
+    setCollapsed((c) => {
+      writeCollapsed(!c);
+      return !c;
+    });
+  };
 
   useEffect(() => {
     get('/modules').then((rows) => setModules(rows.filter((m) => m.is_navigable !== false))).catch(() => setModules([]));
@@ -112,83 +165,107 @@ export default function Sidebar({ open, onClose }) {
   }, []);
 
   const navCtx = { user, can, aUneEquipe };
+  const topLinkClass = ({ isActive }) => rowClass(isActive, rail);
+  const caption = (text) =>
+    rail ? (
+      <div className="mx-3 my-3 border-t border-white/10" />
+    ) : (
+      <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider text-slate-400">{text}</p>
+    );
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-40 flex h-screen w-64 shrink-0 transform flex-col bg-hq-blue text-white transition-transform duration-200 ease-in-out lg:static lg:translate-x-0 ${
-        open ? 'translate-x-0' : '-translate-x-full'
-      }`}
+      className={`fixed inset-y-0 left-0 z-40 flex h-screen shrink-0 transform flex-col bg-hq-blue text-white transition-[transform,width] duration-200 ease-in-out lg:static lg:translate-x-0 ${
+        rail ? 'w-16' : 'w-64'
+      } ${open ? 'translate-x-0' : '-translate-x-full'}`}
     >
-      <div className="flex items-center gap-2 px-5 py-5">
+      <div className={`flex items-center gap-2 py-5 ${rail ? 'flex-col px-2' : 'px-5'}`}>
         <img src="/logo.jpg" alt="Headquarters" className="h-9 w-9 rounded-lg object-cover" />
-        <div className="flex-1">
-          <p className="text-sm font-semibold leading-tight">Headquarters</p>
-          <p className="text-xs text-slate-300">Application de gestion</p>
-        </div>
+        {!rail && (
+          <div className="flex-1">
+            <p className="text-sm font-semibold leading-tight">Headquarters</p>
+            <p className="text-xs text-slate-300">Application de gestion</p>
+          </div>
+        )}
+        <button
+          onClick={toggleCollapsed}
+          title={rail ? 'Déployer le menu' : 'Réduire le menu'}
+          aria-label={rail ? 'Déployer le menu' : 'Réduire le menu'}
+          className="hidden rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white lg:block"
+        >
+          {rail ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+        </button>
         <button onClick={onClose} className="rounded-lg p-1 text-slate-300 hover:bg-white/10 hover:text-white lg:hidden">
           <X size={20} />
         </button>
       </div>
 
-      <GlobalSearch />
-      <NotificationBell />
+      <GlobalSearch compact={rail} />
+      <NotificationBell compact={rail} />
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
-        <NavLink to="/" end className={topLinkClass}>
-          <LayoutDashboard size={18} /> Tableau de bord
+      <nav className={`flex-1 space-y-1 overflow-y-auto py-2 ${rail ? 'px-2' : 'px-3'}`}>
+        <NavLink to="/" end className={topLinkClass} title={rail ? 'Tableau de bord' : undefined}>
+          <LayoutDashboard size={18} /> {!rail && 'Tableau de bord'}
         </NavLink>
 
-        <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Modules
-        </p>
+        {caption('Modules')}
         {modules.map((m) => {
           const Icon = moduleIcon(m.icon);
           const unread = unreadByModule[m.code] || 0;
           const items = moduleNavItems(m.code, navCtx);
           const isCurrent = currentModule === m.code;
-          const isOpen = expanded === m.code && items.length > 0;
+          const isOpen = !rail && expanded.has(m.code) && items.length > 0;
 
-          const badge = unread > 0 && (
-            <span className="absolute -right-1.5 -top-1.5 grid h-4 min-w-[1rem] place-items-center rounded-full bg-hq-orange px-1 text-[10px] font-semibold text-white">
-              {unread > 9 ? '9+' : unread}
-            </span>
-          );
           const iconTile = (
             <span className="relative grid h-6 w-6 shrink-0 place-items-center rounded" style={{ backgroundColor: m.color }}>
               <Icon size={14} className="text-white" />
-              {badge}
+              {unread > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 grid h-4 min-w-[1rem] place-items-center rounded-full bg-hq-orange px-1 text-[10px] font-semibold text-white">
+                  {unread > 9 ? '9+' : unread}
+                </span>
+              )}
             </span>
           );
 
-          // Module sans sous-navigation : simple lien, comme avant.
-          if (items.length === 0) {
+          // Colonne réduite, ou module sans sous-navigation : un seul lien
+          // vers la première page du module.
+          if (rail || items.length === 0) {
             return (
-              <NavLink key={m.code} to={`/modules/${m.code}`} className={topLinkClass}>
+              <NavLink
+                key={m.code}
+                to={firstPath(m.code, items)}
+                title={rail ? m.name : undefined}
+                className={() => rowClass(isCurrent, rail)}
+              >
                 {iconTile}
-                <span className="leading-snug">{m.name}</span>
+                {!rail && <span className="leading-snug">{m.name}</span>}
               </NavLink>
             );
           }
 
+          // Le nom mène à l'Aperçu (et déplie) ; la flèche déplie/replie seule.
           return (
             <div key={m.code}>
-              <button
-                type="button"
-                onClick={() => setExpanded(isOpen ? null : m.code)}
-                aria-expanded={isOpen}
-                className={`flex w-full items-center gap-3 rounded-lg border-l-2 px-3 py-2 text-left text-sm transition-colors ${
-                  isCurrent
-                    ? 'border-hq-orange bg-white/15 text-white'
-                    : 'border-transparent text-slate-300 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                {iconTile}
-                <span className="flex-1 leading-snug">{m.name}</span>
-                <ChevronRight
-                  size={15}
-                  className={`shrink-0 text-slate-400 transition-transform duration-150 ${isOpen ? 'rotate-90' : ''}`}
-                />
-              </button>
+              <div className={`${rowClass(isCurrent, false)} !py-0 !pr-1`}>
+                <NavLink
+                  to={firstPath(m.code, items)}
+                  onClick={() => setExpanded((s) => new Set(s).add(m.code))}
+                  className="flex flex-1 items-center gap-3 py-2"
+                >
+                  {iconTile}
+                  <span className="leading-snug">{m.name}</span>
+                </NavLink>
+                <button
+                  type="button"
+                  onClick={() => toggle(m.code)}
+                  aria-expanded={isOpen}
+                  aria-label={isOpen ? `Replier ${m.name}` : `Déplier ${m.name}`}
+                  title={isOpen ? 'Replier' : 'Déplier'}
+                  className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                >
+                  <ChevronRight size={15} className={`transition-transform duration-150 ${isOpen ? 'rotate-90' : ''}`} />
+                </button>
+              </div>
               {isOpen && <SubNav code={m.code} items={items} segment={isCurrent ? currentSegment : null} />}
             </div>
           );
@@ -196,29 +273,42 @@ export default function Sidebar({ open, onClose }) {
 
         {user?.role === 'admin' && (
           <>
-            <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Administration
-            </p>
-            <NavLink to="/admin/utilisateurs" className={topLinkClass}>
-              <UserCog size={18} /> Utilisateurs
+            {caption('Administration')}
+            <NavLink to="/admin/utilisateurs" className={topLinkClass} title={rail ? 'Utilisateurs' : undefined}>
+              <UserCog size={18} /> {!rail && 'Utilisateurs'}
             </NavLink>
-            <NavLink to="/admin/roles" className={topLinkClass}>
-              <ShieldCheck size={18} /> Rôles & droits
+            <NavLink to="/admin/roles" className={topLinkClass} title={rail ? 'Rôles & droits' : undefined}>
+              <ShieldCheck size={18} /> {!rail && 'Rôles & droits'}
             </NavLink>
-            <NavLink to="/admin/parametres" className={topLinkClass}>
-              <Building2 size={18} /> Paramètres entreprise
+            <NavLink to="/admin/parametres" className={topLinkClass} title={rail ? 'Paramètres entreprise' : undefined}>
+              <Building2 size={18} /> {!rail && 'Paramètres entreprise'}
             </NavLink>
           </>
         )}
       </nav>
 
-      <div className="border-t border-white/10 px-3 py-3">
-        <div className="mb-2 px-2">
-          <p className="truncate text-sm font-medium">{user?.full_name}</p>
-          <p className="text-xs capitalize text-slate-400">{user?.role}</p>
-        </div>
-        <button onClick={logout} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/10 hover:text-white">
-          <LogOut size={18} /> Se déconnecter
+      <div className={`border-t border-white/10 py-3 ${rail ? 'px-2' : 'px-3'}`}>
+        {rail ? (
+          <div
+            title={`${user?.full_name || ''} (${user?.role || ''})`}
+            className="mx-auto mb-2 grid h-8 w-8 place-items-center rounded-full bg-white/15 text-xs font-semibold"
+          >
+            {(user?.full_name || '?').split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase()}
+          </div>
+        ) : (
+          <div className="mb-2 px-2">
+            <p className="truncate text-sm font-medium">{user?.full_name}</p>
+            <p className="text-xs capitalize text-slate-400">{user?.role}</p>
+          </div>
+        )}
+        <button
+          onClick={logout}
+          title={rail ? 'Se déconnecter' : undefined}
+          className={`flex w-full items-center gap-2 rounded-lg py-2 text-sm text-slate-300 hover:bg-white/10 hover:text-white ${
+            rail ? 'justify-center px-0' : 'px-3'
+          }`}
+        >
+          <LogOut size={18} /> {!rail && 'Se déconnecter'}
         </button>
       </div>
     </aside>
