@@ -24,6 +24,7 @@ export const courrierSchema = z.object({
   date_echeance: z.string().optional().nullable(),
   assigne_a: z.string().uuid().optional().nullable(),
   client_id: z.string().uuid().optional().nullable(),
+  confidentiel: z.boolean().optional(),
 });
 
 export const courrierAssignationSchema = z.object({

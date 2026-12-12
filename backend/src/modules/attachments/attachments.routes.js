@@ -7,6 +7,7 @@ import { loadPermissions } from '../../middleware/rbac.js';
 import { logAudit } from '../../middleware/audit.js';
 import { query } from '../../db/pool.js';
 import { upload, unlink, UPLOAD_DIR } from './storage.js';
+import { courrierLisible } from '../administrative/confidentialite.js';
 
 const router = Router();
 router.use(authenticate);
@@ -28,6 +29,9 @@ const refSchema = z.object({
 async function canAccessAttachment(req, { module_code, entity_type, entity_id }, action) {
   const perms = await loadPermissions(req.user.role_id);
   if (!perms[module_code]?.[action]) return false;
+  // Courrier confidentiel : pièces jointes réservées à ceux qui peuvent le lire,
+  // personnel compris.
+  if (module_code === 'administrative' && entity_type === 'courrier' && !(await courrierLisible(req.user, entity_id))) return false;
   if (req.user.is_staff) return true;
   if (module_code === 'rh' && entity_type === 'employe') {
     const { rows } = await query('SELECT id FROM rh_employes WHERE user_id = $1', [req.user.id]);

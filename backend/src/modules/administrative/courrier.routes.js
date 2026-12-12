@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
-import { asyncHandler, badRequest, notFound } from '../../lib/http.js';
+import { asyncHandler, badRequest, forbidden, notFound } from '../../lib/http.js';
+import { courrierLisible, masquerCourrier, peutLireCourrier, sqlCourrierLisible, LIBELLE_MASQUE } from './confidentialite.js';
 import { requirePermission } from '../../middleware/rbac.js';
 import { logAudit } from '../../middleware/audit.js';
 import { query, withTransaction } from '../../db/pool.js';
@@ -15,6 +16,14 @@ const STATUT_ORDER = ['nouveau', 'en_traitement', 'traite'];
 
 const router = Router();
 const STAFF_ROLES = ['admin', 'secretaire', 'direction'];
+
+// Courrier confidentiel : toute route /:id (fiche, actions) est refusée à
+// qui ne peut pas le lire — voir confidentialite.js.
+router.param('id', (req, _res, next, id) => {
+  courrierLisible(req.user, id)
+    .then((ok) => next(ok ? undefined : forbidden('Courrier confidentiel : accès réservé à la Direction et aux personnes concernées')))
+    .catch(next);
+});
 
 // Jours de retard d'un courrier non traité dont l'échéance est dépassée
 // (NULL sinon) — affiché en badge « En retard » dans la liste et la fiche.
@@ -40,8 +49,11 @@ router.get(
       where.push(`c.statut = $${params.length}`);
     }
     if (req.query.q) {
+      // L'objet d'un courrier confidentiel illisible n'est pas cherché (sinon
+      // la recherche révélerait son contenu).
+      const lisible = sqlCourrierLisible(req.user, params);
       params.push(`%${req.query.q}%`);
-      where.push(`(c.objet ILIKE $${params.length} OR c.correspondant ILIKE $${params.length})`);
+      where.push(`((c.objet ILIKE $${params.length} AND ${lisible}) OR c.correspondant ILIKE $${params.length})`);
     }
     if (req.query.en_retard === '1') {
       where.push(`c.date_echeance < CURRENT_DATE AND c.statut IN ('nouveau','en_traitement')`);
@@ -58,7 +70,7 @@ router.get(
         ORDER BY c.date_courrier DESC, c.created_at DESC`,
       params
     );
-    res.json(rows);
+    res.json(rows.map((c) => masquerCourrier(req.user, c)));
   })
 );
 
@@ -102,6 +114,7 @@ router.get(
 
     const { rows } = await query(
       `SELECT c.numero, c.date_courrier, c.correspondant, c.objet, c.mode_transmission, c.priorite, c.statut,
+              c.confidentiel, c.created_by, c.assigne_a,
               c.date_echeance, ag.full_name AS assigne_a_nom, orig.numero AS reponse_a_numero,
               (SELECT string_agg(r.numero, ', ' ORDER BY r.created_at) FROM administrative_courrier r WHERE r.reponse_a = c.id) AS reponses
          FROM administrative_courrier c
@@ -119,7 +132,7 @@ router.get(
       numero: r.numero,
       date: fr(r.date_courrier),
       correspondant: r.correspondant,
-      objet: r.objet,
+      objet: peutLireCourrier(req.user, r) ? r.objet : LIBELLE_MASQUE,
       mode: r.mode_transmission || '',
       priorite: r.priorite === 'urgente' ? 'Urgente' : 'Normale',
       assigne: r.assigne_a_nom || '',
@@ -259,20 +272,20 @@ router.post(
     const courrier = await withTransaction(async (client) => {
       const { rows } = await client.query(
         `INSERT INTO administrative_courrier
-           (sens, objet, correspondant, date_courrier, mode_transmission, traite_par, observations, created_by, priorite, date_echeance, assigne_a, client_id)
-         VALUES ($1,$2,$3,COALESCE($4, CURRENT_DATE),$5,$6,$7,$6,COALESCE($8,'normale'),$9,$10,$11)
+           (sens, objet, correspondant, date_courrier, mode_transmission, traite_par, observations, created_by, priorite, date_echeance, assigne_a, client_id, confidentiel)
+         VALUES ($1,$2,$3,COALESCE($4, CURRENT_DATE),$5,$6,$7,$6,COALESCE($8,'normale'),$9,$10,$11,$12)
          RETURNING *`,
         [
           c.sens, c.objet, c.correspondant, c.date_courrier || null, c.mode_transmission || null,
           req.user.id, c.observations || null, c.priorite || null, c.date_echeance || null, c.assigne_a || null,
-          c.client_id || null,
+          c.client_id || null, c.confidentiel === true,
         ]
       );
       if (isSelfService) {
         await notifyRole(client, {
           roleCode: 'secretaire',
           titre: 'Nouveau courrier à traiter',
-          message: `${req.user.full_name || 'Un employé'} a soumis un courrier : ${rows[0].objet}.`,
+          message: `${req.user.full_name || 'Un employé'} a soumis un courrier : ${rows[0].confidentiel ? LIBELLE_MASQUE.toLowerCase() : rows[0].objet}.`,
           moduleCode: 'administrative',
           entityType: 'courrier',
           entityId: rows[0].id,
@@ -308,12 +321,17 @@ router.patch(
          objet = COALESCE($2, objet), correspondant = COALESCE($3, correspondant),
          date_courrier = COALESCE($4, date_courrier), mode_transmission = COALESCE($5, mode_transmission),
          observations = COALESCE($6, observations), priorite = COALESCE($7, priorite),
-         date_echeance = COALESCE($8, date_echeance), client_id = COALESCE($9, client_id), updated_at = now()
+         date_echeance = COALESCE($8, date_echeance), client_id = COALESCE($9, client_id),
+         confidentiel = COALESCE($10, confidentiel), updated_at = now()
        WHERE id = $1 RETURNING *`,
-      [req.params.id, c.objet, c.correspondant, c.date_courrier, c.mode_transmission, c.observations, c.priorite, c.date_echeance, c.client_id]
+      [req.params.id, c.objet, c.correspondant, c.date_courrier, c.mode_transmission, c.observations, c.priorite, c.date_echeance, c.client_id,
+        typeof c.confidentiel === 'boolean' ? c.confidentiel : null]
     );
     if (!rows[0]) throw notFound('Courrier introuvable');
-    await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: rows[0].id, ip: req.ip });
+    await logAudit({
+      userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: rows[0].id,
+      details: typeof c.confidentiel === 'boolean' ? { confidentiel: c.confidentiel } : undefined, ip: req.ip,
+    });
     res.json(rows[0]);
   })
 );
@@ -361,10 +379,10 @@ router.post(
       const original = rows[0];
 
       const { rows: created } = await client.query(
-        `INSERT INTO administrative_courrier (sens, objet, correspondant, reponse_a, traite_par, created_by)
-         VALUES ('sortant', $1, $2, $3, $4, $4)
+        `INSERT INTO administrative_courrier (sens, objet, correspondant, reponse_a, traite_par, created_by, confidentiel)
+         VALUES ('sortant', $1, $2, $3, $4, $4, $5)
          RETURNING *`,
-        [`Re: ${original.objet}`, original.correspondant, original.id, req.user.id]
+        [`Re: ${original.objet}`, original.correspondant, original.id, req.user.id, original.confidentiel]
       );
       return created[0];
     });

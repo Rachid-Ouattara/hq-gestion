@@ -56,7 +56,9 @@ export const RETARD_ESCALADE_JOURS = 3;
  * fait sur la date du jour : pas de colonne de suivi nécessaire. */
 async function alertCourrierEcheance(client) {
   const { rows } = await client.query(
-    `SELECT c.id, c.numero, c.objet, c.assigne_a, c.priorite, (CURRENT_DATE - c.date_echeance) AS retard,
+    `SELECT c.id, c.numero, c.assigne_a, c.priorite, (CURRENT_DATE - c.date_echeance) AS retard,
+            -- Courrier confidentiel non assigné : le secrétariat est relancé sans voir l'objet.
+            CASE WHEN c.confidentiel AND c.assigne_a IS NULL THEN 'Courrier confidentiel' ELSE c.objet END AS objet,
             u.full_name AS assigne_a_nom
        FROM administrative_courrier c
        LEFT JOIN users u ON u.id = c.assigne_a

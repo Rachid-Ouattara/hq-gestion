@@ -1,7 +1,7 @@
 import DetailSkeleton from '../../components/DetailSkeleton.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Reply, Send, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Lock, LockOpen, Reply, Send, XCircle } from 'lucide-react';
 import { get, patch, post } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
@@ -61,6 +61,16 @@ export default function CourrierDetail() {
     try {
       await post(`/administrative/courrier/${id}/statut`, { statut: NEXT_STATUT[courrier.statut] });
       toast.success('Mis à jour');
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+
+  const basculerConfidentiel = async () => {
+    try {
+      await patch(`/administrative/courrier/${id}`, { confidentiel: !courrier.confidentiel });
+      toast.success(courrier.confidentiel ? 'Confidentialité levée' : 'Courrier marqué confidentiel');
       load();
     } catch (e) {
       toast.error(e.message);
@@ -175,11 +185,24 @@ export default function CourrierDetail() {
           <div className="mb-1 flex items-center gap-2">
             <h1 className="text-2xl font-semibold text-hq-blue">{courrier.objet}</h1>
             <StatusBadge status={courrier.statut} map={COURRIER_STATUT} />
+            {courrier.confidentiel && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-hq-orange/15 px-2 py-0.5 text-xs font-medium text-hq-orange-dark">
+                <Lock size={12} /> Confidentiel
+              </span>
+            )}
           </div>
           <p className="text-sm text-slate-500">{courrier.numero} · {courrier.correspondant}</p>
         </div>
         {canUpdate && (
           <div className="flex flex-wrap gap-2">
+            <button
+              className="btn-ghost"
+              onClick={basculerConfidentiel}
+              title={courrier.confidentiel ? 'Rendre ce courrier visible par tout le personnel administratif' : 'Réserver ce courrier à la Direction et aux personnes concernées'}
+            >
+              {courrier.confidentiel ? <LockOpen size={16} /> : <Lock size={16} />}
+              {courrier.confidentiel ? 'Lever la confidentialité' : 'Rendre confidentiel'}
+            </button>
             {courrier.sens === 'entrant' && (
               <button className="btn-ghost" onClick={repondre} disabled={repondreEnCours}>
                 <Reply size={16} /> {repondreEnCours ? 'Création…' : 'Répondre'}

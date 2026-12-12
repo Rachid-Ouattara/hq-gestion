@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, FileSpreadsheet, FileText, Mail, Plus, Search } from 'lucide-react';
+import { BookOpen, FileSpreadsheet, FileText, Lock, Mail, Plus, Search } from 'lucide-react';
 import { downloadFile, get, post } from '../../lib/api.js';
 import { uploadAttachments } from '../../lib/attachments.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -24,6 +24,7 @@ const EMPTY_FORM = {
   date_echeance: '',
   assigne_a: '',
   client_id: '',
+  confidentiel: false,
 };
 
 export default function Courrier({ sens }) {
@@ -118,7 +119,16 @@ export default function Courrier({ sens }) {
 
   const columns = [
     { key: 'numero', label: 'N°' },
-    { key: 'objet', label: 'Objet' },
+    {
+      key: 'objet',
+      label: 'Objet',
+      render: (r) => (
+        <span className={`inline-flex items-center gap-1.5 ${r.acces_restreint ? 'italic text-slate-400' : ''}`}>
+          {r.confidentiel && <Lock size={13} className="shrink-0 text-hq-orange-dark" aria-label="Confidentiel" />}
+          {r.objet}
+        </span>
+      ),
+    },
     { key: 'correspondant', label: labels.correspondant },
     { key: 'date_courrier', label: 'Date', render: (r) => new Date(r.date_courrier).toLocaleDateString('fr-FR') },
     {
@@ -181,7 +191,17 @@ export default function Courrier({ sens }) {
         </select>
       </div>
 
-      <DataTable columns={columns} rows={rows} loading={loading} onRowClick={(r) => navigate(`/modules/administrative/courrier/${r.id}`)} emptyLabel={`Aucun ${labels.title.toLowerCase()}.`} />
+      <DataTable
+        columns={columns}
+        rows={rows}
+        loading={loading}
+        onRowClick={(r) =>
+          r.acces_restreint
+            ? toast.error('Courrier confidentiel : accès réservé à la Direction et aux personnes concernées.')
+            : navigate(`/modules/administrative/courrier/${r.id}`)
+        }
+        emptyLabel={`Aucun ${labels.title.toLowerCase()}.`}
+      />
 
       <SlideOver
         open={registreOpen}
@@ -266,6 +286,20 @@ export default function Courrier({ sens }) {
             <label className="label">Observations</label>
             <textarea className="input" rows={2} value={form.observations} onChange={(e) => setForm({ ...form, observations: e.target.value })} />
           </div>
+          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={form.confidentiel}
+              onChange={(e) => setForm({ ...form, confidentiel: e.target.checked })}
+            />
+            <span>
+              <span className="flex items-center gap-1 font-medium text-slate-700"><Lock size={14} /> Confidentiel</span>
+              <span className="text-xs text-slate-500">
+                Objet, fiche et pièces jointes réservés à la Direction, à vous et à la personne assignée.
+              </span>
+            </span>
+          </label>
           <div>
             <label className="label">Pièces jointes (PDF)</label>
             <input
