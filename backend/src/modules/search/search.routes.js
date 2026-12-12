@@ -3,6 +3,7 @@ import { asyncHandler } from '../../lib/http.js';
 import { authenticate } from '../../middleware/auth.js';
 import { loadPermissions } from '../../middleware/rbac.js';
 import { query } from '../../db/pool.js';
+import { sqlCourrierLisible, LIBELLE_MASQUE } from '../administrative/confidentialite.js';
 
 const router = Router();
 router.use(authenticate);
@@ -71,7 +72,61 @@ const CATEGORIES = [
            ORDER BY titre LIMIT 5`,
     toResult: (r) => ({ label: r.titre, sublabel: r.type_document, url: `/modules/administrative/documents/${r.id}` }),
   },
+  {
+    // Mêmes règles que la liste du courrier : le personnel administratif voit
+    // tout le registre, les autres seulement les courriers qu'ils ont soumis ;
+    // l'objet d'un courrier confidentiel illisible n'est ni cherché ni montré.
+    key: 'courrier',
+    label: 'Courrier',
+    moduleCode: 'administrative',
+    build: (user, like) => {
+      const params = [like];
+      const lisible = sqlCourrierLisible(user, params);
+      let perimetre = '';
+      if (!STAFF_ADMIN.includes(user.role_code)) {
+        params.push(user.id);
+        perimetre = `AND c.created_by = $${params.length}`;
+      }
+      return {
+        text: `SELECT c.id, c.numero, c.sens, c.correspondant, c.date_courrier,
+                      CASE WHEN ${lisible} THEN c.objet ELSE '${LIBELLE_MASQUE}' END AS objet
+                 FROM administrative_courrier c
+                WHERE (c.numero ILIKE $1 OR c.correspondant ILIKE $1 OR (c.objet ILIKE $1 AND ${lisible})) ${perimetre}
+                ORDER BY c.date_courrier DESC LIMIT 5`,
+        params,
+      };
+    },
+    toResult: (r) => ({
+      label: r.objet,
+      sublabel: `${r.numero} · ${r.sens === 'entrant' ? 'De' : 'À'} ${r.correspondant}`,
+      url: `/modules/administrative/courrier/${r.id}`,
+    }),
+  },
+  {
+    // Notes : tout pour le personnel administratif, sinon seulement les notes
+    // diffusées adressées à l'utilisateur.
+    key: 'notes',
+    label: 'Notes de service',
+    moduleCode: 'administrative',
+    build: (user, like) => {
+      const params = [like];
+      let perimetre = '';
+      if (!STAFF_ADMIN.includes(user.role_code)) {
+        params.push(user.id);
+        perimetre = `AND EXISTS (SELECT 1 FROM administrative_notes_destinataires d WHERE d.note_id = n.id AND d.user_id = $${params.length})`;
+      }
+      return {
+        text: `SELECT n.id, n.numero, n.objet, n.statut FROM administrative_notes n
+                WHERE (n.objet ILIKE $1 OR n.numero ILIKE $1) ${perimetre}
+                ORDER BY n.created_at DESC LIMIT 5`,
+        params,
+      };
+    },
+    toResult: (r) => ({ label: r.objet, sublabel: `${r.numero}${r.statut === 'brouillon' ? ' · brouillon' : ''}`, url: `/modules/administrative/notes/${r.id}` }),
+  },
 ];
+
+const STAFF_ADMIN = ['admin', 'secretaire', 'direction'];
 
 router.get(
   '/',
@@ -85,7 +140,8 @@ router.get(
 
     const results = await Promise.all(
       allowed.map(async (c) => {
-        const { rows } = await query(c.sql, [like]);
+        const { text, params } = c.build ? c.build(req.user, like) : { text: c.sql, params: [like] };
+        const { rows } = await query(text, params);
         return { key: c.key, label: c.label, items: rows.map(c.toResult) };
       })
     );
