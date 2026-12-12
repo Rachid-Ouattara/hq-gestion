@@ -93,7 +93,7 @@ export default function NoteDetail() {
               </p>
               {canUpdate && nbLus < liste.length && (
                 <button className="btn-ghost !py-1.5 text-xs" onClick={relancer} disabled={relanceEnCours}>
-                  <BellRing size={14} /> {relanceEnCours ? 'Envoi…' : `Relancer les ${liste.length - nbLus} non-lecteur${liste.length - nbLus > 1 ? 's' : ''}`}
+                  <BellRing size={14} /> {relanceEnCours ? 'Envoi…' : (liste.length - nbLus === 1 ? 'Relancer le non-lecteur' : `Relancer les ${liste.length - nbLus} non-lecteurs`)}
                 </button>
               )}
             </div>
