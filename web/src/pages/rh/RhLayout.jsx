@@ -45,6 +45,7 @@ const SELF_TABS = [
   { to: 'mon-dossier', label: 'Mon dossier' },
   { to: 'conges', label: 'Mes congés' },
   { to: 'mes-courriers', label: 'Mes courriers' },
+  { to: 'mes-notes', label: 'Mes notes de service' },
   { to: 'rapports-activite', label: "Mes rapports d'activité" },
 ];
 

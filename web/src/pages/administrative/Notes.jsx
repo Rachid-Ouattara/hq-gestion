@@ -9,8 +9,9 @@ import DataTable from '../../components/DataTable.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import SlideOver from '../../components/SlideOver.jsx';
 import { NOTE_STATUT } from './statusMaps.js';
+import DestinatairesPicker, { CIBLES_VIDES } from './DestinatairesPicker.jsx';
 
-const EMPTY_FORM = { objet: '', contenu: '', destinataires: '' };
+const EMPTY_FORM = { objet: '', contenu: '', destinataires: '', tout_le_personnel: true, cibles: CIBLES_VIDES };
 
 export default function Notes() {
   const { can } = useAuth();
@@ -65,6 +66,18 @@ export default function Notes() {
     { key: 'numero', label: 'N°' },
     { key: 'objet', label: 'Objet' },
     { key: 'destinataires', label: 'Destinataires', render: (n) => n.destinataires || '—' },
+    {
+      key: 'lecture',
+      label: 'Lecture',
+      render: (n) =>
+        n.statut !== 'diffusee' || !n.nb_destinataires ? (
+          '—'
+        ) : (
+          <span className={`whitespace-nowrap text-xs font-medium ${n.nb_lus === n.nb_destinataires ? 'text-emerald-700' : 'text-slate-600'}`}>
+            {n.nb_lus}/{n.nb_destinataires} lu{n.nb_lus > 1 ? 's' : ''}
+          </span>
+        ),
+    },
     { key: 'date_note', label: 'Date', render: (n) => new Date(n.date_note).toLocaleDateString('fr-FR') },
     { key: 'statut', label: 'Statut', render: (n) => <StatusBadge status={n.statut} map={NOTE_STATUT} /> },
   ];
@@ -108,7 +121,14 @@ export default function Notes() {
           </div>
           <div>
             <label className="label">Destinataires</label>
-            <input className="input" placeholder="Ex. Tous les chefs de service" value={form.destinataires} onChange={(e) => setForm({ ...form, destinataires: e.target.value })} />
+            <DestinatairesPicker
+              value={{ tout_le_personnel: form.tout_le_personnel, cibles: form.cibles }}
+              onChange={(v) => setForm({ ...form, ...v })}
+            />
+          </div>
+          <div>
+            <label className="label">Libellé des destinataires (optionnel)</label>
+            <input className="input" placeholder="Ex. Tous les chefs de service — sinon généré automatiquement" value={form.destinataires} onChange={(e) => setForm({ ...form, destinataires: e.target.value })} />
           </div>
           <div>
             <label className="label">Contenu</label>

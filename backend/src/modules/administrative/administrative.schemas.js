@@ -66,4 +66,10 @@ export const noteSchema = z.object({
   contenu: z.string().trim().min(2),
   destinataires: optionalText,
   date_note: z.string().optional(),
+  tout_le_personnel: z.boolean().optional(),
+  cibles: z.object({
+    users: z.array(z.string().uuid()).optional(),
+    services: z.array(z.string().uuid()).optional(),
+    roles: z.array(z.string()).optional(),
+  }).optional(),
 });

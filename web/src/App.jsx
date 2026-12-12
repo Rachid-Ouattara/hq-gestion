@@ -50,6 +50,7 @@ import Formations from './pages/rh/Formations.jsx';
 import FormationDetail from './pages/rh/FormationDetail.jsx';
 import MonDossier from './pages/rh/MonDossier.jsx';
 import MesCourriers from './pages/rh/MesCourriers.jsx';
+import MesNotes from './pages/rh/MesNotes.jsx';
 import RapportsActivite from './pages/rh/RapportsActivite.jsx';
 import Recrutement from './pages/rh/Recrutement.jsx';
 import PosteDetail from './pages/rh/PosteDetail.jsx';
@@ -174,6 +175,7 @@ export default function App() {
               <Route path="formations/:id" element={<FormationDetail />} />
               <Route path="mon-dossier" element={<MonDossier />} />
               <Route path="mes-courriers" element={<MesCourriers />} />
+              <Route path="mes-notes" element={<MesNotes />} />
               <Route path="rapports-activite" element={<RapportsActivite />} />
               <Route path="recrutement" element={<Recrutement />} />
               <Route path="recrutement/:id" element={<PosteDetail />} />
