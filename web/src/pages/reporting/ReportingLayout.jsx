@@ -1,16 +1,10 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import { get } from '../../lib/api.js';
-import { useAuth } from '../../lib/auth.jsx';
 import { moduleIcon } from '../../lib/moduleIcons.js';
 
-const tabClass = ({ isActive }) =>
-  `whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium transition-colors ${
-    isActive ? 'border-hq-orange text-hq-blue' : 'border-transparent text-slate-500 hover:text-slate-700'
-  }`;
-
+// Navigation (Aperçu, Journal d'audit pour l'admin) : menu latéral, voir lib/moduleNav.js.
 export default function ReportingLayout() {
-  const { user } = useAuth();
   const [module, setModule] = useState(null);
 
   useEffect(() => {
@@ -18,7 +12,6 @@ export default function ReportingLayout() {
   }, []);
 
   const Icon = moduleIcon(module?.icon);
-  const isAdmin = user?.role === 'admin';
 
   return (
     <div>
@@ -31,11 +24,6 @@ export default function ReportingLayout() {
           <p className="text-sm text-slate-500">Indicateurs clés, tendances inter-modules et journal d'audit</p>
         </div>
       </header>
-
-      <nav className="mb-6 flex gap-6 overflow-x-auto border-b border-slate-200">
-        <NavLink to="." end className={tabClass}>Aperçu</NavLink>
-        {isAdmin && <NavLink to="journal-audit" className={tabClass}>Journal d'audit</NavLink>}
-      </nav>
 
       <Outlet />
     </div>

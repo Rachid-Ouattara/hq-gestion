@@ -1,25 +1,11 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import { get } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { moduleIcon } from '../../lib/moduleIcons.js';
 
-const STAFF_TABS = [
-  { to: '.', label: 'Aperçu', end: true },
-  { to: 'ecoles', label: 'Écoles partenaires' },
-  { to: 'seances', label: 'Formateurs & Planning' },
-];
-
-const FORMATEUR_TABS = [
-  { to: 'seances', label: 'Mon planning' },
-  { to: 'rapports', label: 'Mes rapports' },
-];
-
-const tabClass = ({ isActive }) =>
-  `whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium transition-colors ${
-    isActive ? 'border-hq-orange text-hq-blue' : 'border-transparent text-slate-500 hover:text-slate-700'
-  }`;
-
+// La navigation du module (Écoles, Planning… ou Mon planning / Mes rapports
+// pour un formateur) est dans le menu latéral : voir lib/moduleNav.js.
 export default function FormationLayout() {
   const { user } = useAuth();
   const [module, setModule] = useState(null);
@@ -30,7 +16,6 @@ export default function FormationLayout() {
 
   const Icon = moduleIcon(module?.icon);
   const isFormateur = user?.role === 'formateur';
-  const tabs = isFormateur ? FORMATEUR_TABS : STAFF_TABS;
 
   return (
     <div>
@@ -50,14 +35,6 @@ export default function FormationLayout() {
           </p>
         </div>
       </header>
-
-      <nav className="mb-6 flex gap-6 overflow-x-auto border-b border-slate-200">
-        {tabs.map((t) => (
-          <NavLink key={t.to} to={t.to} end={t.end} className={tabClass}>
-            {t.label}
-          </NavLink>
-        ))}
-      </nav>
 
       <Outlet />
     </div>
