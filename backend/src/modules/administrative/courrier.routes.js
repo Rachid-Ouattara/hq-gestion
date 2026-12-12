@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { join } from 'node:path';
+import ExcelJS from 'exceljs';
+import PDFDocument from 'pdfkit';
 import { asyncHandler, badRequest, notFound } from '../../lib/http.js';
 import { requirePermission } from '../../middleware/rbac.js';
 import { logAudit } from '../../middleware/audit.js';
@@ -64,6 +66,152 @@ router.get(
       [STAFF_ROLES]
     );
     res.json(rows);
+  })
+);
+
+// ---- Registre du courrier (arrivée / départ), exportable en Excel ou PDF ----
+// Déclaré avant '/:id'. Période optionnelle (du/au, dates de courrier
+// incluses) ; sans période : l'année civile en cours.
+const REGISTRE_TITRE = { entrant: 'Registre du courrier arrivée', sortant: 'Registre du courrier départ' };
+
+function fr(d) {
+  return d ? new Date(d).toLocaleDateString('fr-FR') : '';
+}
+
+router.get(
+  '/registre',
+  requirePermission('administrative', 'read'),
+  asyncHandler(async (req, res) => {
+    if (!STAFF_ROLES.includes(req.user.role_code)) throw notFound('Registre indisponible');
+    const sens = req.query.sens;
+    if (!['entrant', 'sortant'].includes(sens)) throw badRequest("Paramètre sens requis ('entrant' ou 'sortant')");
+    const format = req.query.format === 'pdf' ? 'pdf' : 'xlsx';
+    const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+    const annee = new Date().getFullYear();
+    const du = isoDate.test(req.query.du || '') ? req.query.du : `${annee}-01-01`;
+    const au = isoDate.test(req.query.au || '') ? req.query.au : `${annee}-12-31`;
+    if (du > au) throw badRequest('La date de début doit précéder la date de fin');
+
+    const { rows } = await query(
+      `SELECT c.numero, c.date_courrier, c.correspondant, c.objet, c.mode_transmission, c.priorite, c.statut,
+              c.date_echeance, ag.full_name AS assigne_a_nom, orig.numero AS reponse_a_numero,
+              (SELECT string_agg(r.numero, ', ' ORDER BY r.created_at) FROM administrative_courrier r WHERE r.reponse_a = c.id) AS reponses
+         FROM administrative_courrier c
+         LEFT JOIN users ag ON ag.id = c.assigne_a
+         LEFT JOIN administrative_courrier orig ON orig.id = c.reponse_a
+        WHERE c.sens = $1 AND c.date_courrier BETWEEN $2 AND $3
+        ORDER BY c.date_courrier ASC, c.numero ASC`,
+      [sens, du, au]
+    );
+
+    const STATUT = { nouveau: 'Nouveau', en_traitement: 'En traitement', traite: 'Traité', archive: 'Archivé' };
+    const correspondantLabel = sens === 'entrant' ? 'Expéditeur' : 'Destinataire';
+    const lienLabel = sens === 'entrant' ? 'Réponse(s)' : 'En réponse à';
+    const lignes = rows.map((r) => ({
+      numero: r.numero,
+      date: fr(r.date_courrier),
+      correspondant: r.correspondant,
+      objet: r.objet,
+      mode: r.mode_transmission || '',
+      priorite: r.priorite === 'urgente' ? 'Urgente' : 'Normale',
+      assigne: r.assigne_a_nom || '',
+      echeance: fr(r.date_echeance),
+      statut: STATUT[r.statut] || r.statut,
+      lien: (sens === 'entrant' ? r.reponses : r.reponse_a_numero) || '',
+    }));
+    const titre = REGISTRE_TITRE[sens];
+    const periode = `Du ${fr(du)} au ${fr(au)}`;
+    const nomFichier = `registre-courrier-${sens === 'entrant' ? 'arrivee' : 'depart'}-${du}_${au}`;
+
+    await logAudit({ userId: req.user.id, action: 'export', moduleCode: 'administrative', entityType: 'registre_courrier', entityId: sens, details: { du, au, format, lignes: lignes.length }, ip: req.ip });
+
+    if (format === 'xlsx') {
+      const workbook = new ExcelJS.Workbook();
+      const sheet = workbook.addWorksheet(sens === 'entrant' ? 'Arrivée' : 'Départ');
+      sheet.addRow([titre]).font = { bold: true, size: 14 };
+      sheet.addRow([`${periode} — ${lignes.length} courrier(s)`]).font = { italic: true, color: { argb: 'FF555555' } };
+      sheet.addRow([]);
+      const COLONNES = [
+        ['N°', 'numero', 16], ['Date', 'date', 12], [correspondantLabel, 'correspondant', 28], ['Objet', 'objet', 42],
+        ['Mode', 'mode', 14], ['Priorité', 'priorite', 10], ['Assigné à', 'assigne', 22], ['Échéance', 'echeance', 12],
+        ['Statut', 'statut', 14], [lienLabel, 'lien', 18],
+      ];
+      const header = sheet.addRow(COLONNES.map(([h]) => h));
+      header.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      header.eachCell((cell) => { cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B1F3A' } }; });
+      COLONNES.forEach(([, , w], i) => { sheet.getColumn(i + 1).width = w; });
+      for (const l of lignes) {
+        const row = sheet.addRow(COLONNES.map(([, k]) => l[k]));
+        row.alignment = { vertical: 'top', wrapText: true };
+      }
+      sheet.views = [{ state: 'frozen', ySplit: 4 }];
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="${nomFichier}.xlsx"`);
+      await workbook.xlsx.write(res);
+      return res.end();
+    }
+
+    // PDF paysage, tableau paginé avec en-tête de colonnes répété.
+    const { rows: ent } = await query('SELECT * FROM parametres_entreprise WHERE id = 1');
+    // bufferPages : permet de revenir sur chaque page à la fin pour la numéroter.
+    const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36, bufferPages: true });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${nomFichier}.pdf"`);
+    doc.pipe(res);
+
+    const COLS = [
+      ['N°', 'numero', 80], ['Date', 'date', 54], [correspondantLabel, 'correspondant', 110], ['Objet', 'objet', 185],
+      ['Mode', 'mode', 55], ['Assigné à', 'assigne', 90], ['Échéance', 'echeance', 56], ['Statut', 'statut', 60],
+      [lienLabel, 'lien', 80],
+    ];
+    const left = 36;
+    const tableWidth = COLS.reduce((s, c) => s + c[2], 0);
+    const bottomLimit = doc.page.height - 50;
+
+    doc.font('Helvetica-Bold').fontSize(15).text(titre, left, 36);
+    doc.font('Helvetica').fontSize(9).fillColor('#555')
+      .text(`${ent[0]?.nom_legal || 'Headquarters'} — ${periode} — ${lignes.length} courrier(s)`, left, doc.y + 2);
+    doc.fillColor('#000');
+    let y = doc.y + 10;
+
+    const drawHeader = () => {
+      doc.rect(left, y, tableWidth, 18).fill('#0b1f3a');
+      let x = left;
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#fff');
+      for (const [h, , w] of COLS) { doc.text(h, x + 3, y + 5, { width: w - 6, lineBreak: false }); x += w; }
+      doc.fillColor('#000');
+      y += 18;
+    };
+    drawHeader();
+
+    doc.font('Helvetica').fontSize(8);
+    lignes.forEach((l, i) => {
+      const heights = COLS.map(([, k, w]) => doc.heightOfString(String(l[k] || ''), { width: w - 6 }));
+      const h = Math.max(14, ...heights) + 6;
+      if (y + h > bottomLimit) {
+        doc.addPage();
+        y = 36;
+        drawHeader();
+        doc.font('Helvetica').fontSize(8);
+      }
+      if (i % 2 === 1) doc.rect(left, y, tableWidth, h).fill('#f3f5f9').fillColor('#000');
+      let x = left;
+      for (const [, k, w] of COLS) { doc.text(String(l[k] || ''), x + 3, y + 3, { width: w - 6 }); x += w; }
+      y += h;
+    });
+    if (lignes.length === 0) doc.font('Helvetica-Oblique').fontSize(9).text('Aucun courrier sur la période.', left, y + 8);
+
+    // Pied de page : numéro de page et date d'édition.
+    const range = doc.bufferedPageRange();
+    for (let p = range.start; p < range.start + range.count; p++) {
+      doc.switchToPage(p);
+      // Le pied de page est sous la marge basse : sans ceci, pdfkit
+      // ouvrirait une page supplémentaire pour l'écrire.
+      doc.page.margins.bottom = 0;
+      doc.font('Helvetica').fontSize(7).fillColor('#888')
+        .text(`Édité le ${fr(new Date())} — page ${p + 1}/${range.count}`, left, doc.page.height - 30, { width: tableWidth, align: 'right', lineBreak: false });
+    }
+    doc.end();
   })
 );
 

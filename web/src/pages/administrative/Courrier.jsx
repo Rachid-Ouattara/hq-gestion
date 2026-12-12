@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mail, Plus, Search } from 'lucide-react';
-import { get, post } from '../../lib/api.js';
+import { BookOpen, FileSpreadsheet, FileText, Mail, Plus, Search } from 'lucide-react';
+import { downloadFile, get, post } from '../../lib/api.js';
 import { uploadAttachments } from '../../lib/attachments.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
@@ -44,6 +44,24 @@ export default function Courrier({ sens }) {
   const canCreate = can('administrative', 'create');
   const canUpdate = can('administrative', 'update');
   const labels = LABELS[sens];
+
+  // Registre (arrivée/départ) : période par défaut = année en cours.
+  const annee = new Date().getFullYear();
+  const [registreOpen, setRegistreOpen] = useState(false);
+  const [registre, setRegistre] = useState({ du: `${annee}-01-01`, au: `${annee}-12-31` });
+  const [telechargement, setTelechargement] = useState('');
+  const telechargerRegistre = async (format) => {
+    setTelechargement(format);
+    try {
+      const params = new URLSearchParams({ sens, du: registre.du, au: registre.au, format });
+      const nom = `registre-courrier-${sens === 'entrant' ? 'arrivee' : 'depart'}-${registre.du}_${registre.au}.${format}`;
+      await downloadFile(`/administrative/courrier/registre?${params}`, nom);
+    } catch (e) {
+      toast.error(e.message);
+    } finally {
+      setTelechargement('');
+    }
+  };
 
   const load = () => {
     setLoading(true);
@@ -116,6 +134,11 @@ export default function Courrier({ sens }) {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-500">{rows.length} courrier(s)</p>
         <div className="flex flex-wrap gap-2">
+          {canUpdate && (
+            <button className="btn-ghost" onClick={() => setRegistreOpen(true)}>
+              <BookOpen size={18} /> Registre
+            </button>
+          )}
           {webmailUrl && (
             <a className="btn-ghost" href={webmailUrl} target="_blank" rel="noopener noreferrer">
               <Mail size={18} /> Ouvrir la messagerie
@@ -148,6 +171,38 @@ export default function Courrier({ sens }) {
       </div>
 
       <DataTable columns={columns} rows={rows} loading={loading} onRowClick={(r) => navigate(`/modules/administrative/courrier/${r.id}`)} emptyLabel={`Aucun ${labels.title.toLowerCase()}.`} />
+
+      <SlideOver
+        open={registreOpen}
+        onClose={() => setRegistreOpen(false)}
+        title={sens === 'entrant' ? 'Registre du courrier arrivée' : 'Registre du courrier départ'}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-500">
+            Liste chronologique des courriers {sens === 'entrant' ? 'reçus' : 'envoyés'} sur la période, avec leur numéro,
+            {sens === 'entrant' ? ' expéditeur' : ' destinataire'}, objet, attribution, statut et
+            {sens === 'entrant' ? ' réponses apportées' : ' courrier d’origine'}.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Du</label>
+              <input type="date" className="input" value={registre.du} onChange={(e) => setRegistre({ ...registre, du: e.target.value })} />
+            </div>
+            <div>
+              <label className="label">Au</label>
+              <input type="date" className="input" value={registre.au} onChange={(e) => setRegistre({ ...registre, au: e.target.value })} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <button className="btn-primary" disabled={!!telechargement || !registre.du || !registre.au} onClick={() => telechargerRegistre('pdf')}>
+              <FileText size={16} /> {telechargement === 'pdf' ? 'Préparation…' : 'PDF à imprimer'}
+            </button>
+            <button className="btn-ghost" disabled={!!telechargement || !registre.du || !registre.au} onClick={() => telechargerRegistre('xlsx')}>
+              <FileSpreadsheet size={16} /> {telechargement === 'xlsx' ? 'Préparation…' : 'Excel'}
+            </button>
+          </div>
+        </div>
+      </SlideOver>
 
       <SlideOver open={open} onClose={() => setOpen(false)} title={labels.action}>
         <div className="space-y-3">

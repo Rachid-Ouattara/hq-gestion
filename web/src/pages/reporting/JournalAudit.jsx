@@ -13,6 +13,7 @@ const ACTION_LABEL = {
   validate: { label: 'Validation', className: 'bg-emerald-50 text-emerald-700' },
   reject: { label: 'Rejet', className: 'bg-red-50 text-red-600' },
   assign: { label: 'Affectation', className: 'bg-hq-blue-light text-hq-blue' },
+  export: { label: 'Export', className: 'bg-slate-100 text-slate-600' },
   login: { label: 'Connexion', className: 'bg-slate-100 text-slate-500' },
   reset_password: { label: 'Réinit. mot de passe', className: 'bg-slate-100 text-slate-500' },
 };
