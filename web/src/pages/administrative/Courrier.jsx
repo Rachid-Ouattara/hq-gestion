@@ -67,7 +67,8 @@ export default function Courrier({ sens }) {
     setLoading(true);
     const params = new URLSearchParams({ sens });
     if (q) params.set('q', q);
-    if (statutFilter) params.set('statut', statutFilter);
+    if (statutFilter === 'en_retard') params.set('en_retard', '1');
+    else if (statutFilter) params.set('statut', statutFilter);
     get(`/administrative/courrier?${params}`).then(setRows).catch((e) => toast.error(e.message)).finally(() => setLoading(false));
   };
   useEffect(() => { load(); }, [sens, statutFilter]);
@@ -123,7 +124,16 @@ export default function Courrier({ sens }) {
     {
       key: 'date_echeance',
       label: 'Échéance',
-      render: (r) => (r.date_echeance ? new Date(r.date_echeance).toLocaleDateString('fr-FR') : '—'),
+      render: (r) => (
+        <span>
+          {r.date_echeance ? new Date(r.date_echeance).toLocaleDateString('fr-FR') : '—'}
+          {r.jours_retard > 0 && (
+            <span className="ml-2 whitespace-nowrap rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-600">
+              En retard · {r.jours_retard} j
+            </span>
+          )}
+        </span>
+      ),
     },
     { key: 'priorite', label: 'Priorité', render: (r) => <StatusBadge status={r.priorite} map={COURRIER_PRIORITE} /> },
     { key: 'statut', label: 'Statut', render: (r) => <StatusBadge status={r.statut} map={COURRIER_STATUT} /> },
@@ -166,6 +176,7 @@ export default function Courrier({ sens }) {
         </div>
         <select className="input w-auto" value={statutFilter} onChange={(e) => setStatutFilter(e.target.value)}>
           <option value="">Tous les statuts</option>
+          <option value="en_retard">En retard</option>
           {Object.entries(COURRIER_STATUT).map(([code, s]) => <option key={code} value={code}>{s.label}</option>)}
         </select>
       </div>

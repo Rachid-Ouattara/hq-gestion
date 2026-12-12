@@ -43,27 +43,56 @@ async function expirerDocuments(client) {
   }
 }
 
-/** Courrier dont l'échéance de traitement arrive aujourd'hui et qui n'est ni
- * traité ni archivé — déclenchement exact à J, pas de colonne de suivi
- * nécessaire. Notifie l'assigné s'il y en a un, sinon le secrétariat. */
+/** Nombre de jours de retard à partir duquel la Direction est aussi alertée. */
+export const RETARD_ESCALADE_JOURS = 3;
+
+/** Suivi des échéances de traitement du courrier non traité ni archivé :
+ *  - la veille (J-1) : rappel ;
+ *  - le jour J : alerte ;
+ *  - après J : relance chaque jour tant que le courrier n'est pas traité,
+ *    critique pour un courrier urgent ou à partir de 3 jours de retard ;
+ *  - à J+3 : la Direction est prévenue une fois (escalade).
+ * Destinataire : la personne assignée, sinon le secrétariat. Le calcul se
+ * fait sur la date du jour : pas de colonne de suivi nécessaire. */
 async function alertCourrierEcheance(client) {
   const { rows } = await client.query(
-    `SELECT id, numero, objet, assigne_a, priorite FROM administrative_courrier
-      WHERE date_echeance = CURRENT_DATE AND statut NOT IN ('traite', 'archive')`
+    `SELECT c.id, c.numero, c.objet, c.assigne_a, c.priorite, (CURRENT_DATE - c.date_echeance) AS retard,
+            u.full_name AS assigne_a_nom
+       FROM administrative_courrier c
+       LEFT JOIN users u ON u.id = c.assigne_a
+      WHERE c.date_echeance IS NOT NULL
+        AND c.date_echeance <= CURRENT_DATE + 1
+        AND c.statut NOT IN ('traite', 'archive')`
   );
   for (const c of rows) {
-    const payload = {
-      titre: 'Échéance de courrier aujourd\'hui',
-      message: `Le courrier « ${c.objet} » (${c.numero}) arrive à échéance de traitement aujourd'hui.`,
-      moduleCode: 'administrative',
-      entityType: 'courrier',
-      entityId: c.id,
-      critique: c.priorite === 'urgente',
-    };
+    const retard = Number(c.retard);
+    const base = { moduleCode: 'administrative', entityType: 'courrier', entityId: c.id };
+    let payload;
+    if (retard === -1) {
+      payload = { ...base, titre: 'Échéance de courrier demain', message: `Le courrier « ${c.objet} » (${c.numero}) arrive à échéance de traitement demain.`, critique: false };
+    } else if (retard === 0) {
+      payload = { ...base, titre: "Échéance de courrier aujourd'hui", message: `Le courrier « ${c.objet} » (${c.numero}) arrive à échéance de traitement aujourd'hui.`, critique: c.priorite === 'urgente' };
+    } else {
+      payload = {
+        ...base,
+        titre: 'Courrier en retard',
+        message: `Relance : le courrier « ${c.objet} » (${c.numero}) n'est pas traité, ${retard} jour${retard > 1 ? 's' : ''} après son échéance.`,
+        critique: c.priorite === 'urgente' || retard >= RETARD_ESCALADE_JOURS,
+      };
+    }
     if (c.assigne_a) {
       await notifyUser(client, { userId: c.assigne_a, ...payload });
     } else {
       await notifyRole(client, { roleCode: 'secretaire', ...payload });
+    }
+    if (retard === RETARD_ESCALADE_JOURS) {
+      await notifyRole(client, {
+        ...base,
+        roleCode: 'direction',
+        titre: 'Courrier en retard (escalade)',
+        message: `Le courrier « ${c.objet} » (${c.numero}) a ${retard} jours de retard de traitement${c.assigne_a_nom ? ` (assigné à ${c.assigne_a_nom})` : ' et n’est assigné à personne'}.`,
+        critique: true,
+      });
     }
   }
 }

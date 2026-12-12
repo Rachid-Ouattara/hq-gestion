@@ -200,7 +200,17 @@ export default function CourrierDetail() {
           <div><dt className="text-slate-400">Date</dt><dd className="text-slate-700">{new Date(courrier.date_courrier).toLocaleDateString('fr-FR')}</dd></div>
           <div><dt className="text-slate-400">Mode de transmission</dt><dd className="text-slate-700">{courrier.mode_transmission || '—'}</dd></div>
           <div><dt className="text-slate-400">Priorité</dt><dd><StatusBadge status={courrier.priorite} map={COURRIER_PRIORITE} /></dd></div>
-          <div><dt className="text-slate-400">Échéance de traitement</dt><dd className="text-slate-700">{courrier.date_echeance ? new Date(courrier.date_echeance).toLocaleDateString('fr-FR') : '—'}</dd></div>
+          <div>
+            <dt className="text-slate-400">Échéance de traitement</dt>
+            <dd className="text-slate-700">
+              {courrier.date_echeance ? new Date(courrier.date_echeance).toLocaleDateString('fr-FR') : '—'}
+              {courrier.jours_retard > 0 && (
+                <span className="ml-2 whitespace-nowrap rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-600">
+                  En retard · {courrier.jours_retard} j
+                </span>
+              )}
+            </dd>
+          </div>
           <div><dt className="text-slate-400">Assigné à</dt><dd className="text-slate-700">{courrier.assigne_a_nom || '—'}</dd></div>
           <div><dt className="text-slate-400">Traité par</dt><dd className="text-slate-700">{courrier.traite_par_nom || '—'}</dd></div>
           {courrier.sens === 'sortant' && (

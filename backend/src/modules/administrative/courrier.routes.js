@@ -16,6 +16,11 @@ const STATUT_ORDER = ['nouveau', 'en_traitement', 'traite'];
 const router = Router();
 const STAFF_ROLES = ['admin', 'secretaire', 'direction'];
 
+// Jours de retard d'un courrier non traité dont l'échéance est dépassée
+// (NULL sinon) — affiché en badge « En retard » dans la liste et la fiche.
+const JOURS_RETARD = `CASE WHEN c.date_echeance < CURRENT_DATE AND c.statut IN ('nouveau','en_traitement')
+                          THEN CURRENT_DATE - c.date_echeance END AS jours_retard`;
+
 router.get(
   '/',
   requirePermission('administrative', 'read'),
@@ -38,9 +43,12 @@ router.get(
       params.push(`%${req.query.q}%`);
       where.push(`(c.objet ILIKE $${params.length} OR c.correspondant ILIKE $${params.length})`);
     }
+    if (req.query.en_retard === '1') {
+      where.push(`c.date_echeance < CURRENT_DATE AND c.statut IN ('nouveau','en_traitement')`);
+    }
     const { rows } = await query(
       `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom, ag.full_name AS assigne_a_nom,
-              cl.nom AS client_nom
+              cl.nom AS client_nom, ${JOURS_RETARD}
          FROM administrative_courrier c
          LEFT JOIN administrative_archives a ON a.id = c.archive_id
          LEFT JOIN users u ON u.id = c.traite_par
@@ -222,7 +230,7 @@ router.get(
     const { rows } = await query(
       `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom, v.full_name AS valide_par_nom,
               ag.full_name AS assigne_a_nom, orig.numero AS reponse_a_numero, orig.objet AS reponse_a_objet,
-              cl.nom AS client_nom, cl.email AS client_email
+              cl.nom AS client_nom, cl.email AS client_email, ${JOURS_RETARD}
          FROM administrative_courrier c
          LEFT JOIN administrative_archives a ON a.id = c.archive_id
          LEFT JOIN users u ON u.id = c.traite_par
