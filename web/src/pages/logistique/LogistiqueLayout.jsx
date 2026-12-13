@@ -1,17 +1,7 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import { get } from '../../lib/api.js';
 import { moduleIcon } from '../../lib/moduleIcons.js';
-
-const TABS = [
-  { to: '.', label: 'Aperçu', end: true },
-  { to: 'equipements', label: 'Équipements déployés' },
-];
-
-const tabClass = ({ isActive }) =>
-  `whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium transition-colors ${
-    isActive ? 'border-hq-orange text-hq-blue' : 'border-transparent text-slate-500 hover:text-slate-700'
-  }`;
 
 export default function LogistiqueLayout() {
   const [module, setModule] = useState(null);
@@ -36,14 +26,6 @@ export default function LogistiqueLayout() {
           <p className="text-sm text-slate-500">Équipements déployés dans les écoles partenaires — suivi par pays, état et historique de maintenance</p>
         </div>
       </header>
-
-      <nav className="mb-6 flex gap-6 overflow-x-auto border-b border-slate-200">
-        {TABS.map((t) => (
-          <NavLink key={t.to} to={t.to} end={t.end} className={tabClass}>
-            {t.label}
-          </NavLink>
-        ))}
-      </nav>
 
       <Outlet />
     </div>

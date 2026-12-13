@@ -1,18 +1,7 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 import { get } from '../../lib/api.js';
 import { moduleIcon } from '../../lib/moduleIcons.js';
-
-const TABS = [
-  { to: '.', label: 'Aperçu', end: true },
-  { to: 'campagnes', label: 'Campagnes' },
-  { to: 'ecoles-cibles', label: 'Écoles ciblées' },
-];
-
-const tabClass = ({ isActive }) =>
-  `whitespace-nowrap border-b-2 px-1 pb-3 text-sm font-medium transition-colors ${
-    isActive ? 'border-hq-orange text-hq-blue' : 'border-transparent text-slate-500 hover:text-slate-700'
-  }`;
 
 export default function ProspectionLayout() {
   const [module, setModule] = useState(null);
@@ -37,14 +26,6 @@ export default function ProspectionLayout() {
           <p className="text-sm text-slate-500">Campagnes, groupes terrain et écoles ciblées</p>
         </div>
       </header>
-
-      <nav className="mb-6 flex gap-6 overflow-x-auto border-b border-slate-200">
-        {TABS.map((t) => (
-          <NavLink key={t.to} to={t.to} end={t.end} className={tabClass}>
-            {t.label}
-          </NavLink>
-        ))}
-      </nav>
 
       <Outlet />
     </div>

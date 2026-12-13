@@ -35,7 +35,7 @@ function timeAgo(dateStr) {
   return new Date(dateStr).toLocaleDateString('fr-FR');
 }
 
-export default function NotificationBell() {
+export default function NotificationBell({ compact = false }) {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
   const [open, setOpen] = useState(false);
@@ -119,10 +119,14 @@ export default function NotificationBell() {
   };
 
   return (
-    <div ref={panelRef} className="relative px-3 pb-2">
+    <div ref={panelRef} className={`relative pb-2 ${compact ? 'px-2' : 'px-3'}`}>
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+        title={compact ? 'Notifications' : undefined}
+        aria-label={compact ? (unreadCount > 0 ? `Notifications (${unreadCount} non lues)` : 'Notifications') : undefined}
+        className={`flex w-full items-center gap-3 rounded-lg py-2 text-sm text-slate-300 transition-colors hover:bg-white/10 hover:text-white ${
+          compact ? 'justify-center px-0' : 'px-3'
+        }`}
       >
         <span className="relative">
           <Bell size={18} />
@@ -136,11 +140,15 @@ export default function NotificationBell() {
             </span>
           )}
         </span>
-        Notifications
+        {!compact && 'Notifications'}
       </button>
 
       {open && (
-        <div className="fixed inset-x-4 top-16 z-50 rounded-xl border border-slate-200 bg-white text-slate-800 shadow-xl lg:inset-x-auto lg:left-[17rem] lg:w-80">
+        <div
+          className={`fixed inset-x-4 top-16 z-50 rounded-xl border border-slate-200 bg-white text-slate-800 shadow-xl lg:inset-x-auto lg:w-80 ${
+            compact ? 'lg:left-[5rem]' : 'lg:left-[17rem]'
+          }`}
+        >
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <p className="text-sm font-semibold text-hq-blue">Notifications</p>
             {unreadCount > 0 && (
