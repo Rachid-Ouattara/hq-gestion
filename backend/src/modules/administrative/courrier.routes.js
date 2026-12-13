@@ -9,10 +9,13 @@ import { logAudit } from '../../middleware/audit.js';
 import { query, withTransaction } from '../../db/pool.js';
 import { notifyRole, notifyUser } from '../../lib/notifications.js';
 import { sendCourrierEmail } from '../../lib/mailer.js';
-import { UPLOAD_DIR } from '../attachments/storage.js';
+import { randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { UPLOAD_DIR, unlink } from '../attachments/storage.js';
+import { chargerCourrierLettre, genererLettrePdf, remplirModele, variablesCourrier } from './lettre.js';
 import {
   courrierSchema, courrierEnvoiSchema, courrierValidationDecisionSchema, courrierAssignationSchema,
-  courrierImputationSchema, imputationTraitementSchema,
+  courrierImputationSchema, imputationTraitementSchema, lettreSchema,
 } from './administrative.schemas.js';
 
 const STATUT_ORDER = ['nouveau', 'en_traitement', 'traite'];
@@ -605,6 +608,109 @@ router.post(
     if (!rows[0]) throw notFound('Courrier introuvable');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: rows[0].id, details: { statut: 'archive' }, ip: req.ip });
     res.json(rows[0]);
+  })
+);
+
+// ---- Rédaction de la lettre (courrier sortant) ----
+
+async function chargerSortant(id, options) {
+  const data = await chargerCourrierLettre(id, options);
+  if (!data) throw notFound('Courrier introuvable');
+  if (data.courrier.sens !== 'sortant') throw badRequest('La rédaction de lettre concerne les courriers sortants');
+  return data;
+}
+
+// Applique un modèle : renvoie l'objet et le corps remplis (non enregistrés),
+// pour relecture dans l'éditeur.
+router.post(
+  '/:id/lettre/modele',
+  requirePermission('administrative', 'update'),
+  asyncHandler(async (req, res) => {
+    const repId = /^[0-9a-f-]{36}$/i.test(req.body?.representation_id || '') ? req.body.representation_id : undefined;
+    const data = await chargerSortant(req.params.id, { representationId: repId });
+    const { rows } = await query('SELECT * FROM administrative_modeles_lettres WHERE id = $1 AND actif = true', [req.body?.modele_id]);
+    if (!rows[0]) throw badRequest('Modèle introuvable ou désactivé');
+    let signataire = null;
+    if (req.body?.signataire_id) {
+      const { rows: u } = await query('SELECT full_name FROM users WHERE id = $1', [req.body.signataire_id]);
+      signataire = u[0]?.full_name ?? null;
+    }
+    const vars = variablesCourrier(data, {
+      signataire: signataire ?? undefined,
+      signataire_titre: req.body?.signataire_titre ?? undefined,
+    });
+    res.json({
+      modele_id: rows[0].id,
+      objet: rows[0].objet ? remplirModele(rows[0].objet, vars) : null,
+      corps: remplirModele(rows[0].corps, vars),
+    });
+  })
+);
+
+router.patch(
+  '/:id/lettre',
+  requirePermission('administrative', 'update'),
+  asyncHandler(async (req, res) => {
+    await chargerSortant(req.params.id);
+    const parsed = lettreSchema.safeParse(req.body);
+    if (!parsed.success) throw badRequest('Champs de la lettre invalides');
+    const l = parsed.data;
+    const { rows } = await query(
+      `UPDATE administrative_courrier SET
+         lettre_corps = $2, objet = COALESCE($3, objet), lettre_modele_id = COALESCE($4, lettre_modele_id),
+         lettre_representation_id = $5, lettre_signataire_id = $6, lettre_signataire_titre = $7,
+         lettre_lieu = $8, lettre_v_ref = $9, updated_at = now()
+       WHERE id = $1 RETURNING *`,
+      [req.params.id, l.corps ?? null, l.objet ?? null, l.modele_id ?? null, l.representation_id ?? null,
+        l.signataire_id ?? null, l.signataire_titre || null, l.lieu || null, l.v_ref || null]
+    );
+    await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: req.params.id, details: { lettre: true }, ip: req.ip });
+    res.json(rows[0]);
+  })
+);
+
+// Aperçu PDF de la lettre enregistrée.
+router.get(
+  '/:id/lettre/pdf',
+  requirePermission('administrative', 'read'),
+  asyncHandler(async (req, res) => {
+    const data = await chargerSortant(req.params.id);
+    if (!data.courrier.lettre_corps?.trim()) throw badRequest("La lettre n'est pas encore rédigée");
+    const pdf = await genererLettrePdf(data);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="lettre-${data.courrier.numero}.pdf"`);
+    res.send(pdf);
+  })
+);
+
+// Joint le PDF de la lettre aux pièces jointes du courrier (remplace la
+// version précédente) : il part ainsi avec l'envoi par e-mail.
+router.post(
+  '/:id/lettre/joindre',
+  requirePermission('administrative', 'update'),
+  asyncHandler(async (req, res) => {
+    const data = await chargerSortant(req.params.id);
+    if (!data.courrier.lettre_corps?.trim()) throw badRequest("La lettre n'est pas encore rédigée");
+    const pdf = await genererLettrePdf(data);
+    const nomFichier = `${randomUUID()}.pdf`;
+    await writeFile(join(UPLOAD_DIR, nomFichier), pdf);
+
+    const anciennes = await withTransaction(async (client) => {
+      const { rows: old } = await client.query(
+        `DELETE FROM pieces_jointes WHERE module_code = 'administrative' AND entity_type = 'courrier'
+           AND entity_id = $1 AND categorie = 'lettre' RETURNING chemin_stockage`,
+        [String(req.params.id)]
+      );
+      await client.query(
+        `INSERT INTO pieces_jointes (module_code, entity_type, entity_id, nom_original, chemin_stockage, type_mime, taille_octets, uploaded_by, categorie)
+         VALUES ('administrative','courrier',$1,$2,$3,'application/pdf',$4,$5,'lettre')`,
+        [String(req.params.id), `Lettre ${data.courrier.numero}.pdf`, nomFichier, pdf.length, req.user.id]
+      );
+      return old;
+    });
+    await Promise.all(anciennes.map((o) => unlink(join(UPLOAD_DIR, o.chemin_stockage)).catch(() => {})));
+    await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: req.params.id, details: { lettre_jointe: true }, ip: req.ip });
+    res.status(201).json({ jointe: true, remplacee: anciennes.length > 0 });
   })
 );
 

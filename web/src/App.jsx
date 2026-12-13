@@ -32,6 +32,7 @@ import AdministrativeLayout from './pages/administrative/AdministrativeLayout.js
 import AdministrativeApercu from './pages/administrative/Apercu.jsx';
 import Courrier from './pages/administrative/Courrier.jsx';
 import CourrierDetail from './pages/administrative/CourrierDetail.jsx';
+import ModelesLettres from './pages/administrative/ModelesLettres.jsx';
 import ArchivesAdmin from './pages/administrative/Archives.jsx';
 import ArchiveDetail from './pages/administrative/ArchiveDetail.jsx';
 import DocumentsAdmin from './pages/administrative/Documents.jsx';
@@ -153,6 +154,7 @@ export default function App() {
               <Route path="courrier-entrant" element={<Courrier sens="entrant" />} />
               <Route path="courrier-sortant" element={<Courrier sens="sortant" />} />
               <Route path="courrier/:id" element={<CourrierDetail />} />
+              <Route path="modeles-lettres" element={<ModelesLettres />} />
               <Route path="archives" element={<ArchivesAdmin />} />
               <Route path="archives/:id" element={<ArchiveDetail />} />
               <Route path="documents" element={<DocumentsAdmin />} />

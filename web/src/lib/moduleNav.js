@@ -23,6 +23,7 @@ const NAV = {
       children: [
         { to: 'courrier-entrant', label: 'Entrant' },
         { to: 'courrier-sortant', label: 'Sortant' },
+        { to: 'modeles-lettres', label: 'Modèles de lettres' },
       ],
     },
     { to: 'archives', label: 'Classement & Archivage' },

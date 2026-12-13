@@ -48,6 +48,25 @@ export const courrierImputationSchema = z
   })
   .refine((d) => d.principal || (d.copies && d.copies.length > 0));
 
+export const modeleLettreSchema = z.object({
+  nom: z.string().trim().min(2),
+  categorie: optionalText,
+  objet: optionalText,
+  corps: z.string().trim().min(10),
+});
+
+const optionalUuid = z.preprocess((v) => (v === '' ? null : v), z.string().uuid().nullable().optional());
+export const lettreSchema = z.object({
+  corps: z.string().optional().nullable(),
+  objet: z.string().trim().min(2).optional(),
+  modele_id: optionalUuid,
+  representation_id: optionalUuid,
+  signataire_id: optionalUuid,
+  signataire_titre: z.string().trim().max(120).optional().nullable(),
+  lieu: z.string().trim().max(80).optional().nullable(),
+  v_ref: z.string().trim().max(80).optional().nullable(),
+});
+
 export const imputationTraitementSchema = z.object({
   compte_rendu: z.string().trim().min(3),
 });

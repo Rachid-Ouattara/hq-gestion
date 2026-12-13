@@ -8,6 +8,7 @@ import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
 import CircuitImputation from './CircuitImputation.jsx';
+import RedactionLettre from './RedactionLettre.jsx';
 import { COURRIER_STATUT, COURRIER_PRIORITE } from './statusMaps.js';
 
 const NEXT_STATUT = { nouveau: 'en_traitement', en_traitement: 'traite' };
@@ -21,6 +22,7 @@ export default function CourrierDetail() {
   const toast = useToast();
   const [courrier, setCourrier] = useState(null);
   const [error, setError] = useState('');
+  const [piecesVersion, setPiecesVersion] = useState(0);
   const [archives, setArchives] = useState([]);
   const [selectedArchive, setSelectedArchive] = useState('');
   const [destinataire, setDestinataire] = useState('');
@@ -266,6 +268,10 @@ export default function CourrierDetail() {
 
       <CircuitImputation courrier={courrier} onChange={load} />
 
+      {courrier.sens === 'sortant' && (
+        <RedactionLettre courrier={courrier} onChange={load} onLettreJointe={() => setPiecesVersion((v) => v + 1)} />
+      )}
+
       {canUpdate && (
         <section className="card mb-6 p-5">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Assigner</h2>
@@ -403,7 +409,7 @@ export default function CourrierDetail() {
         </section>
       )}
 
-      <AttachmentsPanel moduleCode="administrative" entityType="courrier" entityId={id} canDelete={estPersonnel} />
+      <AttachmentsPanel key={piecesVersion} moduleCode="administrative" entityType="courrier" entityId={id} canDelete={estPersonnel} />
     </div>
   );
 }
