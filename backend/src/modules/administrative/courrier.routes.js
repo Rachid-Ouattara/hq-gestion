@@ -3,14 +3,17 @@ import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { asyncHandler, badRequest, forbidden, notFound } from '../../lib/http.js';
-import { courrierLisible, masquerCourrier, peutLireCourrier, sqlCourrierLisible, LIBELLE_MASQUE } from './confidentialite.js';
-import { requirePermission } from '../../middleware/rbac.js';
+import { courrierLisible, masquerCourrier, peutLireCourrier, sqlCourrierLisible, sqlImputeAMoi, LIBELLE_MASQUE } from './confidentialite.js';
+import { hasPermission, requirePermission } from '../../middleware/rbac.js';
 import { logAudit } from '../../middleware/audit.js';
 import { query, withTransaction } from '../../db/pool.js';
 import { notifyRole, notifyUser } from '../../lib/notifications.js';
 import { sendCourrierEmail } from '../../lib/mailer.js';
 import { UPLOAD_DIR } from '../attachments/storage.js';
-import { courrierSchema, courrierEnvoiSchema, courrierValidationDecisionSchema, courrierAssignationSchema } from './administrative.schemas.js';
+import {
+  courrierSchema, courrierEnvoiSchema, courrierValidationDecisionSchema, courrierAssignationSchema,
+  courrierImputationSchema, imputationTraitementSchema,
+} from './administrative.schemas.js';
 
 const STATUT_ORDER = ['nouveau', 'en_traitement', 'traite'];
 
@@ -36,9 +39,17 @@ router.get(
   asyncHandler(async (req, res) => {
     const params = [];
     const where = [];
+    // Hors personnel administratif : ses propres courriers et ceux qui lui
+    // sont attribués dans le circuit d'imputation.
     if (!STAFF_ROLES.includes(req.user.role_code)) {
       params.push(req.user.id);
-      where.push(`c.created_by = $${params.length}`);
+      where.push(`(c.created_by = $${params.length} OR ${sqlImputeAMoi(req.user, params)})`);
+    }
+    // « Qui me sont attribués » : imputations non traitées de l'utilisateur.
+    if (req.query.imputes_a_moi === '1') {
+      params.push(req.user.id);
+      where.push(`EXISTS (SELECT 1 FROM administrative_courrier_imputations i
+                           WHERE i.courrier_id = c.id AND i.a_user_id = $${params.length} AND i.statut <> 'traitee')`);
     }
     if (req.query.sens) {
       params.push(req.query.sens);
@@ -58,9 +69,10 @@ router.get(
     if (req.query.en_retard === '1') {
       where.push(`c.date_echeance < CURRENT_DATE AND c.statut IN ('nouveau','en_traitement')`);
     }
+    const imputeAMoi = sqlImputeAMoi(req.user, params);
     const { rows } = await query(
       `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom, ag.full_name AS assigne_a_nom,
-              cl.nom AS client_nom, ${JOURS_RETARD}
+              cl.nom AS client_nom, ${JOURS_RETARD}, ${imputeAMoi} AS impute_a_moi
          FROM administrative_courrier c
          LEFT JOIN administrative_archives a ON a.id = c.archive_id
          LEFT JOIN users u ON u.id = c.traite_par
@@ -255,8 +267,21 @@ router.get(
       [req.params.id]
     );
     if (!rows[0]) throw notFound('Courrier introuvable');
-    if (!STAFF_ROLES.includes(req.user.role_code) && rows[0].created_by !== req.user.id) throw notFound('Courrier introuvable');
-    res.json(rows[0]);
+
+    // Ouverture par un destinataire du circuit : ses attributions en attente
+    // passent à « vue ».
+    const { rows: mesImputations } = await query(
+      `UPDATE administrative_courrier_imputations
+          SET statut = CASE WHEN statut = 'en_attente' THEN 'vue' ELSE statut END,
+              vue_le = COALESCE(vue_le, now())
+        WHERE courrier_id = $1 AND a_user_id = $2 RETURNING id`,
+      [req.params.id, req.user.id]
+    );
+    if (!STAFF_ROLES.includes(req.user.role_code) && rows[0].created_by !== req.user.id && mesImputations.length === 0) {
+      throw notFound('Courrier introuvable');
+    }
+    const imputations = await listerImputations(req.params.id);
+    res.json({ ...rows[0], imputations });
   })
 );
 
@@ -580,6 +605,177 @@ router.post(
     if (!rows[0]) throw notFound('Courrier introuvable');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: rows[0].id, details: { statut: 'archive' }, ip: req.ip });
     res.json(rows[0]);
+  })
+);
+
+// ---- Circuit d'attribution (imputation) ----
+
+export const CONSIGNES = {
+  suite_a_donner: 'Pour suite à donner',
+  avis: 'Pour avis',
+  signature: 'Pour signature',
+  information: 'Pour information',
+  classement: 'Pour classement',
+};
+
+async function listerImputations(courrierId) {
+  const { rows } = await query(
+    `SELECT i.*, de.full_name AS de_nom, a.full_name AS a_nom, e.nom AS a_entite_nom
+       FROM administrative_courrier_imputations i
+       LEFT JOIN users de ON de.id = i.de_user_id
+       LEFT JOIN users a ON a.id = i.a_user_id
+       LEFT JOIN rh_entites e ON e.id = i.a_entite_id
+      WHERE i.courrier_id = $1
+      ORDER BY i.created_at ASC, (i.role = 'principal') DESC, a.full_name ASC`,
+    [courrierId]
+  );
+  return rows;
+}
+
+/** Destinataire réel d'une attribution à un service : le compte de son
+ * responsable (rh_entites.responsable_id → employé → compte). */
+async function responsableDuService(client, entiteId) {
+  const { rows } = await client.query(
+    `SELECT e.nom, emp.user_id FROM rh_entites e
+       LEFT JOIN rh_employes emp ON emp.id = e.responsable_id
+      WHERE e.id = $1`,
+    [entiteId]
+  );
+  if (!rows[0]) throw badRequest('Service introuvable');
+  if (!rows[0].user_id) throw badRequest(`Le service « ${rows[0].nom} » n'a pas de responsable avec un compte : attribuez le courrier à une personne`);
+  return rows[0].user_id;
+}
+
+// Personnes et services auxquels un courrier peut être attribué.
+router.get(
+  '/imputation/options',
+  requirePermission('administrative', 'read'),
+  asyncHandler(async (_req, res) => {
+    const [{ rows: personnes }, { rows: services }] = await Promise.all([
+      query(`SELECT u.id, u.full_name FROM users u WHERE u.is_active = true ORDER BY u.full_name`),
+      query(`SELECT e.id, e.nom, e.type, emp.user_id AS responsable_user_id, ru.full_name AS responsable_nom
+               FROM rh_entites e
+               LEFT JOIN rh_employes emp ON emp.id = e.responsable_id
+               LEFT JOIN users ru ON ru.id = emp.user_id
+              WHERE e.is_active = true ORDER BY e.type, e.nom`),
+    ]);
+    res.json({ personnes, services, consignes: Object.entries(CONSIGNES).map(([code, label]) => ({ code, label })) });
+  })
+);
+
+// Attribuer un courrier : un responsable principal et/ou des copies, avec
+// une consigne. Réservé à la Direction (droit validate) et au secrétariat
+// (droit update).
+router.post(
+  '/:id/imputations',
+  requirePermission('administrative', 'read'),
+  asyncHandler(async (req, res) => {
+    if (!(await hasPermission(req, 'administrative', 'validate')) && !(await hasPermission(req, 'administrative', 'update'))) {
+      throw forbidden('Attribution réservée à la Direction et au secrétariat');
+    }
+    const parsed = courrierImputationSchema.safeParse(req.body);
+    if (!parsed.success) throw badRequest('Indiquez une consigne et au moins un destinataire');
+    const d = parsed.data;
+
+    const creees = await withTransaction(async (client) => {
+      const { rows: courriers } = await client.query('SELECT * FROM administrative_courrier WHERE id = $1 FOR UPDATE', [req.params.id]);
+      if (!courriers[0]) throw notFound('Courrier introuvable');
+      const courrier = courriers[0];
+
+      const cibles = [];
+      if (d.principal) cibles.push({ ...d.principal, role: 'principal' });
+      for (const c of d.copies || []) cibles.push({ ...c, role: 'copie' });
+      if (cibles.filter((c) => c.role === 'principal').length > 1) throw badRequest('Un seul responsable principal');
+
+      const out = [];
+      const dejaVus = new Set();
+      for (const c of cibles) {
+        const userId = c.user_id || (await responsableDuService(client, c.entite_id));
+        if (dejaVus.has(userId)) continue;
+        dejaVus.add(userId);
+        const consigne = c.role === 'copie' ? (d.consigne_copies || 'information') : d.consigne;
+        const { rows } = await client.query(
+          `INSERT INTO administrative_courrier_imputations
+             (courrier_id, de_user_id, a_user_id, a_entite_id, role, consigne, instructions, echeance)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+          [courrier.id, req.user.id, userId, c.entite_id || null, c.role, consigne, d.instructions || null, d.echeance || null]
+        );
+        out.push(rows[0]);
+        const objet = courrier.confidentiel ? 'un courrier confidentiel' : `« ${courrier.objet} »`;
+        await notifyUser(client, {
+          userId,
+          titre: c.role === 'principal' ? 'Courrier qui vous est attribué' : 'Courrier pour information',
+          message: `${req.user.full_name || 'La Direction'} vous transmet ${objet} (${courrier.numero}) — ${CONSIGNES[consigne].toLowerCase()}${d.echeance ? `, échéance le ${new Date(d.echeance).toLocaleDateString('fr-FR')}` : ''}.`,
+          moduleCode: 'administrative',
+          entityType: 'courrier',
+          entityId: courrier.id,
+          critique: courrier.priorite === 'urgente' && c.role === 'principal',
+        });
+      }
+
+      // Le responsable principal devient la personne assignée du courrier
+      // (relances d'échéance, filtres), et l'échéance est reportée.
+      const principal = out.find((i) => i.role === 'principal');
+      if (principal) {
+        await client.query(
+          `UPDATE administrative_courrier
+              SET assigne_a = $2, date_echeance = COALESCE($3, date_echeance),
+                  statut = CASE WHEN statut = 'nouveau' THEN 'en_traitement' ELSE statut END, updated_at = now()
+            WHERE id = $1`,
+          [courrier.id, principal.a_user_id, d.echeance || null]
+        );
+      }
+      return out;
+    });
+
+    await logAudit({
+      userId: req.user.id, action: 'assign', moduleCode: 'administrative', entityType: 'courrier', entityId: req.params.id,
+      details: { imputations: creees.map((i) => ({ a: i.a_user_id, role: i.role, consigne: i.consigne })) }, ip: req.ip,
+    });
+    res.status(201).json(await listerImputations(req.params.id));
+  })
+);
+
+// Le destinataire d'une attribution la marque traitée, avec un compte rendu.
+router.post(
+  '/imputations/:imputationId/traiter',
+  requirePermission('administrative', 'read'),
+  asyncHandler(async (req, res) => {
+    const parsed = imputationTraitementSchema.safeParse(req.body);
+    if (!parsed.success) throw badRequest('Rédigez un compte rendu (au moins quelques mots)');
+
+    const imputation = await withTransaction(async (client) => {
+      const { rows } = await client.query(
+        `SELECT i.*, c.numero, c.objet, c.confidentiel FROM administrative_courrier_imputations i
+           JOIN administrative_courrier c ON c.id = i.courrier_id
+          WHERE i.id = $1 FOR UPDATE OF i`,
+        [req.params.imputationId]
+      );
+      if (!rows[0]) throw notFound('Attribution introuvable');
+      if (rows[0].a_user_id !== req.user.id) throw forbidden('Seule la personne destinataire peut traiter cette attribution');
+      if (rows[0].statut === 'traitee') throw badRequest('Cette attribution est déjà traitée');
+
+      const { rows: updated } = await client.query(
+        `UPDATE administrative_courrier_imputations
+            SET statut = 'traitee', traitee_le = now(), vue_le = COALESCE(vue_le, now()), compte_rendu = $2
+          WHERE id = $1 RETURNING *`,
+        [rows[0].id, parsed.data.compte_rendu]
+      );
+      if (rows[0].de_user_id && rows[0].de_user_id !== req.user.id) {
+        await notifyUser(client, {
+          userId: rows[0].de_user_id,
+          titre: 'Attribution traitée',
+          message: `${req.user.full_name || 'Le destinataire'} a traité le courrier ${rows[0].numero}${rows[0].confidentiel ? '' : ` « ${rows[0].objet} »`} : ${parsed.data.compte_rendu.slice(0, 140)}`,
+          moduleCode: 'administrative',
+          entityType: 'courrier',
+          entityId: rows[0].courrier_id,
+        });
+      }
+      return updated[0];
+    });
+
+    await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: imputation.courrier_id, details: { imputation_traitee: imputation.id }, ip: req.ip });
+    res.json(imputation);
   })
 );
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { get, post } from '../../lib/api.js';
 import { useToast } from '../../lib/toast.jsx';
 import DataTable from '../../components/DataTable.jsx';
@@ -11,6 +12,7 @@ const EMPTY_FORM = { objet: '', correspondant: '', observations: '' };
 
 export default function MesCourriers() {
   const toast = useToast();
+  const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
@@ -33,7 +35,18 @@ export default function MesCourriers() {
 
   const columns = [
     { key: 'numero', label: 'N°' },
-    { key: 'objet', label: 'Objet' },
+    {
+      key: 'objet',
+      label: 'Objet',
+      render: (c) => (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          {c.objet}
+          {c.impute_a_moi && (
+            <span className="rounded-full bg-hq-orange/15 px-2 py-0.5 text-xs font-medium text-hq-orange-dark">Attribué à moi</span>
+          )}
+        </span>
+      ),
+    },
     { key: 'correspondant', label: 'Correspondant' },
     { key: 'date_courrier', label: 'Date', render: (c) => new Date(c.date_courrier).toLocaleDateString('fr-FR') },
     { key: 'statut', label: 'Statut', render: (c) => <StatusBadge status={c.statut} map={COURRIER_STATUT} /> },
@@ -48,7 +61,13 @@ export default function MesCourriers() {
         </button>
       </div>
 
-      <DataTable columns={columns} rows={rows} loading={loading} emptyLabel="Aucun courrier soumis." />
+      <DataTable
+        columns={columns}
+        rows={rows}
+        loading={loading}
+        onRowClick={(c) => navigate(`/modules/administrative/courrier/${c.id}`)}
+        emptyLabel="Aucun courrier soumis ni attribué."
+      />
 
       <SlideOver open={open} onClose={() => setOpen(false)} title="Nouveau courrier">
         <div className="space-y-3">

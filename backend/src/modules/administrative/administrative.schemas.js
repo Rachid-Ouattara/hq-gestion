@@ -31,6 +31,27 @@ export const courrierAssignationSchema = z.object({
   assigne_a: z.string().uuid().nullable(),
 });
 
+const CONSIGNE = z.enum(['suite_a_donner', 'avis', 'signature', 'information', 'classement']);
+// Une cible : une personne OU un service (dont le responsable reçoit l'attribution).
+const imputationCible = z
+  .object({ user_id: z.string().uuid().optional(), entite_id: z.string().uuid().optional() })
+  .refine((c) => Boolean(c.user_id) !== Boolean(c.entite_id));
+
+export const courrierImputationSchema = z
+  .object({
+    principal: imputationCible.optional().nullable(),
+    copies: z.array(imputationCible).optional(),
+    consigne: CONSIGNE,
+    consigne_copies: CONSIGNE.optional(),
+    instructions: optionalText,
+    echeance: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable().or(z.literal('').transform(() => null)),
+  })
+  .refine((d) => d.principal || (d.copies && d.copies.length > 0));
+
+export const imputationTraitementSchema = z.object({
+  compte_rendu: z.string().trim().min(3),
+});
+
 export const courrierEnvoiSchema = z.object({
   destinataire: z.string().trim().email('Adresse e-mail invalide'),
   message: optionalText,

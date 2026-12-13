@@ -7,6 +7,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
+import CircuitImputation from './CircuitImputation.jsx';
 import { COURRIER_STATUT, COURRIER_PRIORITE } from './statusMaps.js';
 
 const NEXT_STATUT = { nouveau: 'en_traitement', en_traitement: 'traite' };
@@ -15,7 +16,8 @@ const NEXT_LABEL = { nouveau: 'Passer en traitement', en_traitement: 'Marquer tr
 export default function CourrierDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const estPersonnel = ['admin', 'secretaire', 'direction'].includes(user?.role);
   const toast = useToast();
   const [courrier, setCourrier] = useState(null);
   const [error, setError] = useState('');
@@ -176,8 +178,11 @@ export default function CourrierDetail() {
 
   return (
     <div>
-      <button onClick={() => navigate(`/modules/administrative/${backTo}`)} className="mb-4 flex items-center gap-1 text-sm text-slate-500 hover:text-hq-blue">
-        <ArrowLeft size={16} /> Retour au courrier {courrier.sens === 'entrant' ? 'entrant' : 'sortant'}
+      <button
+        onClick={() => navigate(estPersonnel ? `/modules/administrative/${backTo}` : '/modules/rh/mes-courriers')}
+        className="mb-4 flex items-center gap-1 text-sm text-slate-500 hover:text-hq-blue"
+      >
+        <ArrowLeft size={16} /> {estPersonnel ? `Retour au courrier ${courrier.sens === 'entrant' ? 'entrant' : 'sortant'}` : 'Retour à mes courriers'}
       </button>
 
       <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
@@ -258,6 +263,8 @@ export default function CourrierDetail() {
         </dl>
         {courrier.observations && <p className="mt-3 text-sm text-slate-600">{courrier.observations}</p>}
       </section>
+
+      <CircuitImputation courrier={courrier} onChange={load} />
 
       {canUpdate && (
         <section className="card mb-6 p-5">
@@ -396,7 +403,7 @@ export default function CourrierDetail() {
         </section>
       )}
 
-      <AttachmentsPanel moduleCode="administrative" entityType="courrier" entityId={id} canDelete />
+      <AttachmentsPanel moduleCode="administrative" entityType="courrier" entityId={id} canDelete={estPersonnel} />
     </div>
   );
 }

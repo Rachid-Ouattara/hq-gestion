@@ -69,6 +69,7 @@ export default function Courrier({ sens }) {
     const params = new URLSearchParams({ sens });
     if (q) params.set('q', q);
     if (statutFilter === 'en_retard') params.set('en_retard', '1');
+    else if (statutFilter === 'a_moi') params.set('imputes_a_moi', '1');
     else if (statutFilter) params.set('statut', statutFilter);
     get(`/administrative/courrier?${params}`).then(setRows).catch((e) => toast.error(e.message)).finally(() => setLoading(false));
   };
@@ -187,6 +188,7 @@ export default function Courrier({ sens }) {
         <select className="input w-auto" value={statutFilter} onChange={(e) => setStatutFilter(e.target.value)}>
           <option value="">Tous les statuts</option>
           <option value="en_retard">En retard</option>
+          <option value="a_moi">Qui me sont attribués</option>
           {Object.entries(COURRIER_STATUT).map(([code, s]) => <option key={code} value={code}>{s.label}</option>)}
         </select>
       </div>
