@@ -71,6 +71,69 @@ export function remplirModele(texte, vars) {
   return (texte || '').replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (tout, cle) => (cle in vars ? String(vars[cle] ?? '') : tout));
 }
 
+/** Accusé de réception d'un courrier entrant (reçu à remettre au déposant). */
+export async function genererAccusePdf(courrierId) {
+  const { rows } = await query(
+    `SELECT c.*, u.full_name AS enregistre_par,
+            (SELECT count(*)::int FROM pieces_jointes p WHERE p.module_code = 'administrative'
+               AND p.entity_type = 'courrier' AND p.entity_id = c.id::text) AS nb_pieces
+       FROM administrative_courrier c LEFT JOIN users u ON u.id = c.created_by
+      WHERE c.id = $1`,
+    [courrierId]
+  );
+  const c = rows[0];
+  const { rows: rep } = await query('SELECT * FROM parametres_representations WHERE est_defaut = true LIMIT 1');
+  let entete = rep[0];
+  if (!entete) entete = (await query('SELECT * FROM parametres_entreprise WHERE id = 1')).rows[0] || {};
+
+  return new Promise((resolve, reject) => {
+    const doc = newDocument();
+    const chunks = [];
+    doc.on('data', (b) => chunks.push(b));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const enregistreLe = new Date(c.created_at);
+    drawLetterhead(doc, entete, {
+      titre: 'ACCUSÉ DE RÉCEPTION',
+      numero: `N° d'arrivée : ${c.numero}`,
+      date: `Reçu le ${enregistreLe.toLocaleDateString('fr-FR')} à ${enregistreLe.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`,
+    });
+
+    const lignes = [
+      ['Expéditeur', c.correspondant],
+      ['Objet', c.confidentiel ? 'Pli confidentiel' : c.objet],
+      ['Date du courrier', new Date(c.date_courrier).toLocaleDateString('fr-FR')],
+      ['Mode de transmission', c.mode_transmission || '—'],
+      ['Pièces numérisées', c.nb_pieces ? String(c.nb_pieces) : '—'],
+      ['Enregistré par', c.enregistre_par || '—'],
+    ];
+    doc.moveDown(0.5);
+    for (const [label, valeur] of lignes) {
+      const y = doc.y;
+      doc.font('Helvetica-Bold').fontSize(10).fillColor('#555').text(label, 50, y, { width: 150 });
+      doc.font('Helvetica').fontSize(11).fillColor('#000').text(valeur, 200, y, { width: 345 });
+      doc.moveDown(0.6);
+    }
+
+    doc.moveDown(1);
+    doc.font('Helvetica').fontSize(10).fillColor('#333').text(
+      `Nous accusons réception du courrier ci-dessus, enregistré sous le numéro ${c.numero}. Merci de rappeler ce numéro dans toute correspondance relative à ce dossier.`,
+      50, doc.y, { width: 495, align: 'justify' }
+    );
+
+    // Zones cachet / signature.
+    doc.moveDown(2);
+    const y = doc.y;
+    doc.rect(50, y, 230, 90).strokeColor('#bbb').stroke();
+    doc.rect(315, y, 230, 90).strokeColor('#bbb').stroke();
+    doc.font('Helvetica').fontSize(9).fillColor('#888')
+      .text('Cachet du service courrier', 55, y + 5, { width: 220 })
+      .text('Signature du déposant', 320, y + 5, { width: 220 });
+    doc.end();
+  });
+}
+
 /** Produit le PDF de la lettre (Buffer). */
 export function genererLettrePdf({ courrier, entete }) {
   return new Promise((resolve, reject) => {

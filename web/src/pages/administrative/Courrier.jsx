@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, FileSpreadsheet, FileText, Lock, Mail, Plus, Search } from 'lucide-react';
-import { downloadFile, get, post } from '../../lib/api.js';
+import { downloadFile, get, ouvrirPdf, post } from '../../lib/api.js';
 import { uploadAttachments } from '../../lib/attachments.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
@@ -36,6 +36,7 @@ export default function Courrier({ sens }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [fichiers, setFichiers] = useState([]);
+  const [imprimerAccuse, setImprimerAccuse] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [q, setQ] = useState('');
   const [statutFilter, setStatutFilter] = useState('');
@@ -96,6 +97,8 @@ export default function Courrier({ sens }) {
     if (submitting) return;
     setSubmitting(true);
     const aEnvoyer = fichiers;
+    // Onglet réservé dès le clic pour l'accusé de réception (voir ouvrirPdf).
+    const onglet = sens === 'entrant' && imprimerAccuse ? window.open('', '_blank') : null;
     try {
       const payload = { ...form, sens, date_echeance: form.date_echeance || null, assigne_a: form.assigne_a || null, client_id: form.client_id || null };
       const created = await post('/administrative/courrier', payload);
@@ -111,7 +114,12 @@ export default function Courrier({ sens }) {
           toast.error(`Courrier enregistré, mais l'ajout des pièces jointes a échoué : ${e.message}`);
         }
       }
+      if (onglet) {
+        await ouvrirPdf(`/administrative/courrier/${created.id}/accuse-reception`, `accuse-reception-${created.numero}.pdf`, onglet)
+          .catch((e) => toast.error(`Accusé de réception indisponible : ${e.message}`));
+      }
     } catch (e) {
+      onglet?.close();
       toast.error(e.message);
     } finally {
       setSubmitting(false);
@@ -288,6 +296,12 @@ export default function Courrier({ sens }) {
             <label className="label">Observations</label>
             <textarea className="input" rows={2} value={form.observations} onChange={(e) => setForm({ ...form, observations: e.target.value })} />
           </div>
+          {sens === 'entrant' && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={imprimerAccuse} onChange={(e) => setImprimerAccuse(e.target.checked)} />
+              Imprimer l'accusé de réception après l'enregistrement
+            </label>
+          )}
           <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-3 text-sm">
             <input
               type="checkbox"

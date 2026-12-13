@@ -1,8 +1,8 @@
 import DetailSkeleton from '../../components/DetailSkeleton.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Lock, LockOpen, Reply, Send, XCircle } from 'lucide-react';
-import { get, patch, post } from '../../lib/api.js';
+import { ArrowLeft, CheckCircle2, Lock, LockOpen, Printer, Reply, Send, XCircle } from 'lucide-react';
+import { get, ouvrirPdf, patch, post } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
@@ -66,6 +66,14 @@ export default function CourrierDetail() {
       await post(`/administrative/courrier/${id}/statut`, { statut: NEXT_STATUT[courrier.statut] });
       toast.success('Mis à jour');
       load();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
+
+  const imprimerAccuse = async () => {
+    try {
+      await ouvrirPdf(`/administrative/courrier/${id}/accuse-reception`, `accuse-reception-${courrier.numero}.pdf`);
     } catch (e) {
       toast.error(e.message);
     }
@@ -210,6 +218,11 @@ export default function CourrierDetail() {
               {courrier.confidentiel ? <LockOpen size={16} /> : <Lock size={16} />}
               {courrier.confidentiel ? 'Lever la confidentialité' : 'Rendre confidentiel'}
             </button>
+            {courrier.sens === 'entrant' && estPersonnel && (
+              <button className="btn-ghost" onClick={imprimerAccuse} title="Reçu à remettre à la personne qui a déposé le courrier">
+                <Printer size={16} /> Accusé de réception
+              </button>
+            )}
             {courrier.sens === 'entrant' && (
               <button className="btn-ghost" onClick={repondre} disabled={repondreEnCours}>
                 <Reply size={16} /> {repondreEnCours ? 'Création…' : 'Répondre'}

@@ -12,7 +12,7 @@ import { sendCourrierEmail } from '../../lib/mailer.js';
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { UPLOAD_DIR, unlink } from '../attachments/storage.js';
-import { chargerCourrierLettre, genererLettrePdf, remplirModele, variablesCourrier } from './lettre.js';
+import { chargerCourrierLettre, genererAccusePdf, genererLettrePdf, remplirModele, variablesCourrier } from './lettre.js';
 import {
   courrierSchema, courrierEnvoiSchema, courrierValidationDecisionSchema, courrierAssignationSchema,
   courrierImputationSchema, imputationTraitementSchema, lettreSchema,
@@ -608,6 +608,23 @@ router.post(
     if (!rows[0]) throw notFound('Courrier introuvable');
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: rows[0].id, details: { statut: 'archive' }, ip: req.ip });
     res.json(rows[0]);
+  })
+);
+
+// ---- Accusé de réception (courrier entrant) ----
+router.get(
+  '/:id/accuse-reception',
+  requirePermission('administrative', 'read'),
+  asyncHandler(async (req, res) => {
+    const { rows } = await query('SELECT sens, numero FROM administrative_courrier WHERE id = $1', [req.params.id]);
+    if (!rows[0]) throw notFound('Courrier introuvable');
+    if (rows[0].sens !== 'entrant') throw badRequest("L'accusé de réception concerne les courriers entrants");
+    if (!STAFF_ROLES.includes(req.user.role_code)) throw forbidden('Accusé de réception réservé au personnel administratif');
+    const pdf = await genererAccusePdf(req.params.id);
+    await logAudit({ userId: req.user.id, action: 'export', moduleCode: 'administrative', entityType: 'courrier', entityId: req.params.id, details: { accuse_reception: true }, ip: req.ip });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="accuse-reception-${rows[0].numero}.pdf"`);
+    res.send(pdf);
   })
 );
 
