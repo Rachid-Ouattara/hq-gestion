@@ -15,8 +15,9 @@ export const CHAMPS_MODELE = [
   { cle: 'objet_origine', description: 'Objet du courrier auquel on répond' },
 ];
 
-const dateLongue = (d) =>
-  new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+/** Date en toutes lettres, à la française : « 1er mars 2024 », « 14 décembre 2026 ». */
+export const dateLongue = (d) =>
+  new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }).replace(/^1 /, '1er ');
 
 /** Charge tout ce qu'il faut pour rédiger ou imprimer la lettre d'un courrier.
  * `representationId` : en-tête choisi dans le formulaire, pas encore enregistré. */

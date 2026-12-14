@@ -82,6 +82,20 @@ export const actionReunionMajSchema = z.object({
   echeance: dateIso.nullable().optional(),
 });
 
+export const attestationDemandeSchema = z
+  .object({
+    type: z.enum(['travail', 'salaire', 'presence', 'autre']),
+    motif: z.string().trim().max(500).optional().nullable(),
+    employe_id: z.string().uuid().optional(),
+  })
+  .refine((d) => d.type !== 'autre' || (d.motif && d.motif.length >= 3));
+export const attestationDelivranceSchema = z.object({
+  signataire_id: z.string().uuid(),
+  signataire_titre: z.string().trim().min(2).max(120),
+  lieu: z.string().trim().max(80).optional().nullable(),
+});
+export const attestationRejetSchema = z.object({ commentaire: z.string().trim().min(3).max(1000) });
+
 export const imputationTraitementSchema = z.object({
   compte_rendu: z.string().trim().min(3),
 });

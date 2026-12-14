@@ -28,6 +28,7 @@ const NAV = {
     },
     { to: 'archives', label: 'Classement & Archivage' },
     { to: 'documents', label: 'Documents administratifs' },
+    { to: 'attestations', label: "Demandes d'attestation" },
     { to: 'agenda', label: 'Agenda & Rendez-vous' },
     { to: 'actions', label: 'Actions de réunion' },
     { to: 'notes', label: 'Notes & Mémos' },
@@ -41,6 +42,7 @@ const NAV = {
         { to: 'mes-courriers', label: 'Mes courriers' },
         { to: 'mes-notes', label: 'Mes notes de service' },
         { to: 'mes-actions', label: 'Mes actions' },
+        { to: 'mes-attestations', label: 'Mes attestations' },
         { to: 'rapports-activite', label: "Mes rapports d'activité" },
       ];
     }

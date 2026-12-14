@@ -32,6 +32,14 @@ async function canAccessAttachment(req, { module_code, entity_type, entity_id },
   // Courrier confidentiel : pièces jointes réservées à ceux qui peuvent le lire,
   // personnel compris.
   if (module_code === 'administrative' && entity_type === 'courrier' && !(await courrierLisible(req.user, entity_id))) return false;
+  // Attestation délivrée : réservée à son demandeur et au personnel administratif ;
+  // elle n'est jamais déposée ni supprimée par ce biais.
+  if (module_code === 'administrative' && entity_type === 'attestation') {
+    if (action !== 'read') return false;
+    if (['admin', 'secretaire', 'direction'].includes(req.user.role_code)) return true;
+    const { rows } = await query('SELECT 1 FROM administrative_attestations WHERE id::text = $1 AND demandeur_id = $2', [String(entity_id), req.user.id]);
+    return rows.length > 0;
+  }
   if (req.user.is_staff) return true;
   if (module_code === 'rh' && entity_type === 'employe') {
     const { rows } = await query('SELECT id FROM rh_employes WHERE user_id = $1', [req.user.id]);
