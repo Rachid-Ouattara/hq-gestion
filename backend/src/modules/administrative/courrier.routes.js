@@ -442,7 +442,8 @@ router.post(
       }
 
       const { rows } = await client.query(
-        `UPDATE administrative_courrier SET statut = $2, traite_par = $3, updated_at = now()
+        `UPDATE administrative_courrier SET statut = $2, traite_par = $3, updated_at = now(),
+                traite_le = CASE WHEN $2 = 'traite' THEN now() ELSE traite_le END
          WHERE id = $1 RETURNING *`,
         [req.params.id, statut, req.user.id]
       );
@@ -605,7 +606,7 @@ router.post(
     const archiveId = req.body?.archive_id;
     if (!archiveId) throw badRequest('archive_id requis');
     const { rows } = await query(
-      `UPDATE administrative_courrier SET statut = 'archive', archive_id = $2, updated_at = now()
+      `UPDATE administrative_courrier SET statut = 'archive', archive_id = $2, updated_at = now(), traite_le = COALESCE(traite_le, now())
        WHERE id = $1 RETURNING *`,
       [req.params.id, archiveId]
     );

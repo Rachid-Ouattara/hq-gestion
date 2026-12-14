@@ -22,7 +22,7 @@ function formatDayLabel(iso) {
  * arrondie 4px sur le segment le plus haut de chaque pile uniquement (la pile est
  * carrée à la ligne de base), interstice de 2px entre segments, infobulle par
  * segment au survol (la marque est la cible, pas de repère vertical). */
-export default function BarChart({ data, legend, formatValue = (v) => v.toLocaleString('fr-FR'), emptyLabel = 'Aucune donnée sur cette période.' }) {
+export default function BarChart({ data, legend, formatValue = (v) => v.toLocaleString('fr-FR'), formatLabel = formatDayLabel, emptyLabel = 'Aucune donnée sur cette période.' }) {
   const [hover, setHover] = useState(null);
 
   const { maxTotal } = useMemo(() => {
@@ -101,7 +101,7 @@ export default function BarChart({ data, legend, formatValue = (v) => v.toLocale
                 )}
                 {i % Math.ceil(data.length / 10 || 1) === 0 && (
                   <text x={cx} y={HEIGHT - 8} textAnchor="middle" fontSize="10" fill="#94A3B8">
-                    {formatDayLabel(d.x)}
+                    {formatLabel(d.x)}
                   </text>
                 )}
               </g>
@@ -119,7 +119,7 @@ export default function BarChart({ data, legend, formatValue = (v) => v.toLocale
               className="pointer-events-none absolute top-2 z-10 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-md"
               style={{ left: `${(cx / WIDTH) * 100}%`, transform: 'translateX(-50%)' }}
             >
-              <p className="mb-1 font-medium text-slate-700">{formatDayLabel(day.x)}</p>
+              <p className="mb-1 font-medium text-slate-700">{formatLabel(day.x)}</p>
               <p className="flex items-center gap-1.5 text-slate-600">
                 <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: seg.color }} />
                 <span className="font-semibold text-slate-800">{formatValue(seg.value)}</span>
