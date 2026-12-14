@@ -6,7 +6,7 @@ import {
 import { get } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { moduleIcon } from '../lib/moduleIcons.js';
-import { moduleItemPath, moduleNavItems } from '../lib/moduleNav.js';
+import { moduleItemPath, moduleNavItems, moduleVisible } from '../lib/moduleNav.js';
 import NotificationBell from './NotificationBell.jsx';
 import GlobalSearch from './GlobalSearch.jsx';
 
@@ -111,7 +111,10 @@ export default function Sidebar({ open, onClose }) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const rail = collapsed && isDesktop;
 
-  const currentModule = moduleFromPath(location.pathname);
+  // Page d'un module masqué pour ce rôle (ex. fiche d'un courrier ouverte
+  // depuis « Mes courriers ») : on reste repéré dans son espace RH.
+  const moduleDeLaPage = moduleFromPath(location.pathname);
+  const currentModule = moduleDeLaPage && !moduleVisible(moduleDeLaPage, user) ? 'rh' : moduleDeLaPage;
   const currentSegment = location.pathname.split('/')[3] || '';
 
   // Plusieurs modules peuvent être dépliés ; celui de la page courante l'est
@@ -135,7 +138,7 @@ export default function Sidebar({ open, onClose }) {
   };
 
   useEffect(() => {
-    get('/modules').then((rows) => setModules(rows.filter((m) => m.is_navigable !== false))).catch(() => setModules([]));
+    get('/modules').then((rows) => setModules(rows.filter((m) => m.is_navigable !== false && moduleVisible(m.code, user)))).catch(() => setModules([]));
   }, []);
 
   // « Mon équipe » n'apparaît que pour un responsable ayant des collaborateurs.

@@ -156,6 +156,21 @@ const NAV = {
   ],
 };
 
+/**
+ * Modules masqués dans le menu et le tableau de bord pour certains rôles,
+ * bien que le rôle y ait un droit de lecture technique. Employés et
+ * formateurs utilisent l'Administratif seulement à travers leur espace
+ * libre-service RH (Mes courriers, notes, actions, attestations) : les
+ * pages du secrétariat ne les concernent pas. Les routes restent
+ * accessibles (fiche d'un courrier ou d'une note ouverte depuis cet
+ * espace ou depuis une notification).
+ */
+const MASQUES_LIBRE_SERVICE = ['administrative'];
+
+export function moduleVisible(code, user) {
+  return !(['formateur', 'employe'].includes(user?.role) && MASQUES_LIBRE_SERVICE.includes(code));
+}
+
 /** Éléments de navigation d'un module (tableau vide s'il n'en a pas). */
 export function moduleNavItems(code, ctx) {
   return NAV[code]?.(ctx) ?? [];

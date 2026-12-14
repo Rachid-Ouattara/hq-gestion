@@ -4,6 +4,7 @@ import { Users, Clock, CheckCircle2, Activity } from 'lucide-react';
 import { get } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { moduleIcon } from '../lib/moduleIcons.js';
+import { moduleVisible } from '../lib/moduleNav.js';
 import StatCard from '../components/StatCard.jsx';
 import PointageWidget from '../components/PointageWidget.jsx';
 
@@ -20,7 +21,7 @@ export default function Dashboard() {
   const [modules, setModules] = useState([]);
 
   useEffect(() => {
-    get('/modules').then((rows) => setModules(rows.filter((m) => m.is_navigable !== false))).catch(() => {});
+    get('/modules').then((rows) => setModules(rows.filter((m) => m.is_navigable !== false && moduleVisible(m.code, user)))).catch(() => {});
     if (can('reporting', 'read')) {
       get('/reporting/kpi').then(setKpi).catch(() => {});
     }
