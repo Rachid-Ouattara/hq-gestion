@@ -67,6 +67,21 @@ export const lettreSchema = z.object({
   v_ref: z.string().trim().max(80).optional().nullable(),
 });
 
+const dateIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+export const compteRenduSchema = z.object({ compte_rendu: z.string().max(50000) });
+export const actionReunionSchema = z.object({
+  libelle: z.string().trim().min(3),
+  responsable_id: z.string().uuid(),
+  echeance: dateIso.optional().nullable().or(z.literal('').transform(() => null)),
+});
+export const actionReunionMajSchema = z.object({
+  statut: z.enum(['a_faire', 'en_cours', 'faite', 'abandonnee']).optional(),
+  commentaire: z.string().trim().max(2000).optional(),
+  libelle: z.string().trim().min(3).optional(),
+  responsable_id: z.string().uuid().optional(),
+  echeance: dateIso.nullable().optional(),
+});
+
 export const imputationTraitementSchema = z.object({
   compte_rendu: z.string().trim().min(3),
 });

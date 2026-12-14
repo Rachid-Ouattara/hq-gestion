@@ -5,6 +5,7 @@ import courrierRouter from './courrier.routes.js';
 import modelesRouter from './modeles.routes.js';
 import documentsRouter from './documents.routes.js';
 import agendaRouter from './agenda.routes.js';
+import reunionsRouter from './reunions.routes.js';
 import notesRouter from './notes.routes.js';
 import kpiRouter from './kpi.routes.js';
 
@@ -16,6 +17,7 @@ router.use('/archives', archivesRouter);
 router.use('/courrier', courrierRouter);
 router.use('/modeles-lettres', modelesRouter);
 router.use('/documents', documentsRouter);
+router.use('/agenda', reunionsRouter); // avant agendaRouter (voir reunions.routes.js)
 router.use('/agenda', agendaRouter);
 router.use('/notes', notesRouter);
 

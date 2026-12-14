@@ -99,10 +99,34 @@ async function alertCourrierEcheance(client) {
   }
 }
 
+/** Actions de réunion non terminées : rappel la veille de l'échéance, puis
+ * relance chaque jour de retard (critique à partir de 3 jours). */
+async function alertActionsReunion(client) {
+  const { rows } = await client.query(
+    `SELECT ac.id, ac.agenda_id, ac.libelle, ac.responsable_id, a.titre, (CURRENT_DATE - ac.echeance) AS retard
+       FROM administrative_reunion_actions ac JOIN administrative_agenda a ON a.id = ac.agenda_id
+      WHERE ac.statut IN ('a_faire', 'en_cours') AND ac.echeance IS NOT NULL AND ac.echeance <= CURRENT_DATE + 1`
+  );
+  for (const ac of rows) {
+    const retard = Number(ac.retard);
+    if (retard === 0) continue; // le jour J : le rappel de la veille suffit
+    await notifyUser(client, {
+      userId: ac.responsable_id,
+      titre: retard < 0 ? 'Action de réunion à rendre demain' : 'Action de réunion en retard',
+      message: `${ac.titre} : ${ac.libelle}${retard > 0 ? ` — ${retard} jour${retard > 1 ? 's' : ''} de retard` : ''}`,
+      moduleCode: 'administrative',
+      entityType: 'reunion',
+      entityId: ac.agenda_id,
+      critique: retard >= RETARD_ESCALADE_JOURS,
+    });
+  }
+}
+
 async function runDailyChecks() {
   await withTransaction(alertDocumentsEcheanceProche);
   await withTransaction(expirerDocuments);
   await withTransaction(alertCourrierEcheance);
+  await withTransaction(alertActionsReunion);
 }
 
 export function registerAdministrativeAlertsJob() {

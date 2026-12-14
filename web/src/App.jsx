@@ -52,6 +52,8 @@ import FormationDetail from './pages/rh/FormationDetail.jsx';
 import MonDossier from './pages/rh/MonDossier.jsx';
 import MesCourriers from './pages/rh/MesCourriers.jsx';
 import MesNotes from './pages/rh/MesNotes.jsx';
+import ReunionDetail from './pages/administrative/ReunionDetail.jsx';
+import ActionsReunion from './pages/administrative/ActionsReunion.jsx';
 import RapportsActivite from './pages/rh/RapportsActivite.jsx';
 import Recrutement from './pages/rh/Recrutement.jsx';
 import PosteDetail from './pages/rh/PosteDetail.jsx';
@@ -160,6 +162,8 @@ export default function App() {
               <Route path="documents" element={<DocumentsAdmin />} />
               <Route path="documents/:id" element={<DocumentDetail />} />
               <Route path="agenda" element={<Agenda />} />
+              <Route path="agenda/:id" element={<ReunionDetail />} />
+              <Route path="actions" element={<ActionsReunion />} />
               <Route path="notes" element={<Notes />} />
               <Route path="notes/:id" element={<NoteDetail />} />
             </Route>
@@ -178,6 +182,7 @@ export default function App() {
               <Route path="mon-dossier" element={<MonDossier />} />
               <Route path="mes-courriers" element={<MesCourriers />} />
               <Route path="mes-notes" element={<MesNotes />} />
+              <Route path="mes-actions" element={<ActionsReunion mesActions />} />
               <Route path="rapports-activite" element={<RapportsActivite />} />
               <Route path="recrutement" element={<Recrutement />} />
               <Route path="recrutement/:id" element={<PosteDetail />} />

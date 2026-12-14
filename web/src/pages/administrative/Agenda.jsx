@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Video } from 'lucide-react';
 import { get, post } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -33,6 +34,7 @@ const EMPTY_FORM = { titre: '', description: '', date_debut: '', date_fin: '', l
 export default function Agenda() {
   const { can } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
   const [month, setMonth] = useState(() => { const d = new Date(); d.setDate(1); return d; });
   const [events, setEvents] = useState([]);
   const [participantsDisponibles, setParticipantsDisponibles] = useState([]);
@@ -249,6 +251,9 @@ export default function Agenda() {
               </div>
             )}
             {detail.participants && <p className="text-slate-500">Invités externes : {detail.participants}</p>}
+            <button className="btn-ghost w-full !py-1.5 text-xs" onClick={() => navigate(`/modules/administrative/agenda/${detail.id}`)}>
+              Compte rendu & actions →
+            </button>
             {detail.statut === 'planifie' && canUpdate && (
               <div className="flex gap-2 pt-2">
                 <button className="btn-ghost !py-1.5 text-xs" onClick={terminer}>Marquer terminé</button>

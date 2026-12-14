@@ -29,6 +29,7 @@ const NAV = {
     { to: 'archives', label: 'Classement & Archivage' },
     { to: 'documents', label: 'Documents administratifs' },
     { to: 'agenda', label: 'Agenda & Rendez-vous' },
+    { to: 'actions', label: 'Actions de réunion' },
     { to: 'notes', label: 'Notes & Mémos' },
   ],
 
@@ -39,6 +40,7 @@ const NAV = {
         { to: 'conges', label: 'Mes congés' },
         { to: 'mes-courriers', label: 'Mes courriers' },
         { to: 'mes-notes', label: 'Mes notes de service' },
+        { to: 'mes-actions', label: 'Mes actions' },
         { to: 'rapports-activite', label: "Mes rapports d'activité" },
       ];
     }

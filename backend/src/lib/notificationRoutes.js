@@ -19,6 +19,7 @@ const ROUTE_MAP = {
   'administrative:archive': (id) => `/modules/administrative/archives/${id}`,
   'administrative:note': (id) => `/modules/administrative/notes/${id}`,
   'administrative:agenda': () => '/modules/administrative/agenda',
+  'administrative:reunion': (id) => `/modules/administrative/agenda/${id}`,
   'finance:facture': (id) => `/modules/commercial/factures/${id}`,
   'finance:bon_commande': (id) => `/modules/achats/bons/${id}`,
   'finance:budget': (id) => `/modules/finance/budgets/${id}`,
