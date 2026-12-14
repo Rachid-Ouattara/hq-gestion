@@ -11,7 +11,16 @@ export const archiveSchema = z.object({
   observations: optionalText,
   parent_id: z.string().uuid().optional().nullable(),
   client_id: z.string().uuid().optional().nullable(),
+  duree_conservation_ans: z.preprocess((v) => (v === '' ? null : v), z.coerce.number().int().min(0).max(100).optional().nullable()),
+  sort_final: z.preprocess((v) => (v === '' ? null : v), z.enum(['destruction', 'versement', 'conservation']).optional().nullable()),
 });
+
+export const pretArchiveSchema = z.object({
+  emprunteur_id: z.string().uuid(),
+  motif: z.string().trim().max(300).optional().nullable(),
+  date_retour_prevue: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+export const sortFinalSchema = z.object({ pv_reference: z.string().trim().min(2).max(120) });
 
 export const courrierSchema = z.object({
   sens: z.enum(['entrant', 'sortant']),

@@ -1,6 +1,14 @@
 export const ARCHIVE_STATUT = {
   ouvert: { label: 'Ouvert', className: 'bg-hq-blue-light text-hq-blue' },
   clos: { label: 'Clos', className: 'bg-slate-100 text-slate-500' },
+  detruit: { label: 'Détruit', className: 'bg-red-50 text-red-600' },
+  verse: { label: 'Versé', className: 'bg-violet-50 text-violet-700' },
+};
+
+export const SORT_FINAL = {
+  destruction: 'Destruction',
+  versement: 'Versement aux archives historiques',
+  conservation: 'Conservation définitive',
 };
 
 export const COURRIER_STATUT = {

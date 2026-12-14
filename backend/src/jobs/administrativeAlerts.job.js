@@ -122,7 +122,52 @@ async function alertActionsReunion(client) {
   }
 }
 
+/** Archivage : prêts de dossiers en retard (relance quotidienne à
+ * l'emprunteur, secrétariat prévenu à partir de 3 jours), et dossiers
+ * dont la durée de conservation vient d'échoir (alerte unique au
+ * secrétariat ; la Direction exécutera le sort final). */
+async function alertArchives(client) {
+  const { rows: prets } = await client.query(
+    `SELECT p.emprunteur_id, a.id, a.code, a.libelle, (CURRENT_DATE - p.date_retour_prevue) AS retard, u.full_name AS emprunteur
+       FROM administrative_archives_prets p
+       JOIN administrative_archives a ON a.id = p.archive_id
+       JOIN users u ON u.id = p.emprunteur_id
+      WHERE p.date_retour IS NULL AND p.date_retour_prevue < CURRENT_DATE`
+  );
+  for (const p of prets) {
+    const retard = Number(p.retard);
+    const base = { moduleCode: 'administrative', entityType: 'archive', entityId: p.id };
+    await notifyUser(client, {
+      ...base, userId: p.emprunteur_id, titre: 'Dossier d’archive à rendre',
+      message: `${p.code} — ${p.libelle} : retour attendu depuis ${retard} jour${retard > 1 ? 's' : ''}.`,
+      critique: retard >= RETARD_ESCALADE_JOURS,
+    });
+    if (retard === RETARD_ESCALADE_JOURS) {
+      await notifyRole(client, {
+        ...base, roleCode: 'secretaire', titre: 'Prêt d’archive en retard',
+        message: `${p.code} — ${p.libelle}, emprunté par ${p.emprunteur}, n'est pas revenu (${retard} jours de retard).`,
+      });
+    }
+  }
+
+  const { rows: echus } = await client.query(
+    `UPDATE administrative_archives SET dua_alerte_le = CURRENT_DATE
+      WHERE statut = 'clos' AND duree_conservation_ans IS NOT NULL AND dua_alerte_le IS NULL
+        AND (date_cloture + make_interval(years => duree_conservation_ans))::date <= CURRENT_DATE
+      RETURNING id, code, libelle, sort_final`
+  );
+  const SORT = { destruction: 'à détruire', versement: 'à verser aux archives historiques', conservation: 'à conserver définitivement' };
+  for (const a of echus) {
+    await notifyRole(client, {
+      roleCode: 'secretaire', titre: 'Durée de conservation échue',
+      message: `${a.code} — ${a.libelle} : ${SORT[a.sort_final] || 'sort final à définir'}.`,
+      moduleCode: 'administrative', entityType: 'archive', entityId: a.id,
+    });
+  }
+}
+
 async function runDailyChecks() {
+  await withTransaction(alertArchives);
   await withTransaction(alertDocumentsEcheanceProche);
   await withTransaction(expirerDocuments);
   await withTransaction(alertCourrierEcheance);

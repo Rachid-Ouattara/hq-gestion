@@ -8,7 +8,7 @@ import { useToast } from '../../lib/toast.jsx';
 import DataTable from '../../components/DataTable.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import SlideOver from '../../components/SlideOver.jsx';
-import { ARCHIVE_STATUT } from './statusMaps.js';
+import { ARCHIVE_STATUT, SORT_FINAL } from './statusMaps.js';
 
 const EMPTY_FORM = {
   code: '',
@@ -18,6 +18,8 @@ const EMPTY_FORM = {
   observations: '',
   parent_id: '',
   client_id: '',
+  duree_conservation_ans: '',
+  sort_final: '',
 };
 
 export default function Archives() {
@@ -39,7 +41,9 @@ export default function Archives() {
     setLoading(true);
     const params = new URLSearchParams();
     if (q) params.set('q', q);
-    if (statutFilter) params.set('statut', statutFilter);
+    if (statutFilter === 'dua_echue') params.set('dua', 'echue');
+    else if (statutFilter === 'pretes') params.set('prete', '1');
+    else if (statutFilter) params.set('statut', statutFilter);
     get(`/administrative/archives?${params}`).then(setRows).catch((e) => toast.error(e.message)).finally(() => setLoading(false));
   };
   useEffect(() => { load(); }, [statutFilter]);
@@ -49,7 +53,7 @@ export default function Archives() {
     if (submitting) return;
     setSubmitting(true);
     try {
-      const payload = { ...form, parent_id: form.parent_id || null, client_id: form.client_id || null };
+      const payload = { ...form, parent_id: form.parent_id || null, client_id: form.client_id || null, duree_conservation_ans: form.duree_conservation_ans === '' ? null : Number(form.duree_conservation_ans), sort_final: form.sort_final || null };
       await post('/administrative/archives', payload);
       setForm(EMPTY_FORM);
       setOpen(false);
@@ -74,7 +78,21 @@ export default function Archives() {
     { key: 'client_nom', label: 'Client', render: (a) => a.client_nom || '—' },
     { key: 'type_support', label: 'Support', render: (a) => (a.type_support === 'physique' ? 'Physique' : 'Numérique') },
     { key: 'emplacement', label: 'Emplacement', render: (a) => a.emplacement || '—' },
-    { key: 'statut', label: 'Statut', render: (a) => <StatusBadge status={a.statut} map={ARCHIVE_STATUT} /> },
+    {
+      key: 'statut',
+      label: 'Statut',
+      render: (a) => (
+        <span className="inline-flex flex-wrap items-center gap-1">
+          <StatusBadge status={a.statut} map={ARCHIVE_STATUT} />
+          {a.dua_echue && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Conservation échue</span>}
+          {a.pret_id && (
+            <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${a.pret_en_retard ? 'bg-red-50 text-red-600' : 'bg-hq-blue-light text-hq-blue'}`}>
+              Prêté à {a.pret_emprunteur_nom}
+            </span>
+          )}
+        </span>
+      ),
+    },
   ];
 
   return (
@@ -103,6 +121,8 @@ export default function Archives() {
         <select className="input w-auto" value={statutFilter} onChange={(e) => setStatutFilter(e.target.value)}>
           <option value="">Tous les statuts</option>
           {Object.entries(ARCHIVE_STATUT).map(([code, s]) => <option key={code} value={code}>{s.label}</option>)}
+          <option value="dua_echue">Durée de conservation échue</option>
+          <option value="pretes">En prêt</option>
         </select>
       </div>
 
@@ -148,6 +168,19 @@ export default function Archives() {
               <select className="input" value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })}>
                 <option value="">— Aucun (dossier interne) —</option>
                 {clients.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="label">Conservation (années après clôture)</label>
+              <input type="number" min="0" max="100" className="input" placeholder="Ex. 10" value={form.duree_conservation_ans} onChange={(e) => setForm({ ...form, duree_conservation_ans: e.target.value })} />
+            </div>
+            <div>
+              <label className="label">Sort final</label>
+              <select className="input" value={form.sort_final} onChange={(e) => setForm({ ...form, sort_final: e.target.value })}>
+                <option value="">— À définir —</option>
+                {Object.entries(SORT_FINAL).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
               </select>
             </div>
           </div>

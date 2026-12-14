@@ -8,6 +8,7 @@ import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
 import SlideOver from '../../components/SlideOver.jsx';
+import ConservationPrets from './ConservationPrets.jsx';
 import { ARCHIVE_STATUT } from './statusMaps.js';
 
 const EMPTY_SOUS_DOSSIER = { code: '', libelle: '', type_support: 'physique', emplacement: '', observations: '' };
@@ -118,6 +119,8 @@ export default function ArchiveDetail() {
         </dl>
         {archive.observations && <p className="mt-3 text-sm text-slate-600">{archive.observations}</p>}
       </section>
+
+      <ConservationPrets archive={archive} onChange={load} />
 
       {contenu?.sous_dossiers?.length > 0 && (
         <section className="card mb-6 p-5">
