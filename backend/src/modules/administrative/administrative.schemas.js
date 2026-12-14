@@ -151,6 +151,13 @@ export const agendaSchema = z.object({
   participants: optionalText,
   participant_ids: z.array(z.string().uuid()).optional(),
   generer_meet: z.coerce.boolean().optional(),
+  salle_id: z.preprocess((v) => (v === '' ? null : v), z.string().uuid().optional().nullable()),
+});
+
+export const salleSchema = z.object({
+  nom: z.string().trim().min(2).max(80),
+  capacite: z.preprocess((v) => (v === '' || v === null ? undefined : v), z.coerce.number().int().positive().max(10000).optional()),
+  equipements: z.string().trim().max(300).optional().nullable(),
 });
 
 export const noteSchema = z.object({

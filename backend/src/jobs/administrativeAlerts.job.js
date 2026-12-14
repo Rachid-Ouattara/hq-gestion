@@ -174,6 +174,36 @@ async function runDailyChecks() {
   await withTransaction(alertActionsReunion);
 }
 
+/** Rappels de rendez-vous aux participants (et à l'organisateur) : une
+ * fois ~24 h avant le début, une fois ~1 h avant. Exécuté toutes les
+ * 15 minutes ; l'horodatage d'envoi empêche toute répétition. */
+async function rappelsAgenda(client) {
+  const vagues = [
+    { colonne: 'rappel_veille_le', fenetre: "a.date_debut > now() + interval '2 hours' AND a.date_debut <= now() + interval '24 hours'", titre: 'Rappel : rendez-vous demain' },
+    { colonne: 'rappel_heure_le', fenetre: "a.date_debut > now() AND a.date_debut <= now() + interval '1 hour'", titre: 'Rappel : rendez-vous dans moins d’une heure' },
+  ];
+  for (const v of vagues) {
+    const { rows } = await client.query(
+      `UPDATE administrative_agenda a SET ${v.colonne} = now()
+        WHERE a.statut = 'planifie' AND a.${v.colonne} IS NULL AND ${v.fenetre}
+        RETURNING a.id, a.titre, a.date_debut, a.lieu, a.created_by,
+                  (SELECT nom FROM administrative_salles s WHERE s.id = a.salle_id) AS salle`
+    );
+    for (const a of rows) {
+      const { rows: part } = await client.query('SELECT user_id FROM administrative_agenda_participants WHERE agenda_id = $1', [a.id]);
+      const destinataires = new Set([...part.map((p) => p.user_id), a.created_by].filter(Boolean));
+      const quand = new Date(a.date_debut).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+      const ou = a.salle || a.lieu;
+      for (const userId of destinataires) {
+        await notifyUser(client, {
+          userId, titre: v.titre, message: `« ${a.titre} » — ${quand}${ou ? `, ${ou}` : ''}`,
+          moduleCode: 'administrative', entityType: 'reunion', entityId: a.id,
+        });
+      }
+    }
+  }
+}
+
 export function registerAdministrativeAlertsJob() {
   cron.schedule('45 7 * * *', () => {
     runDailyChecks().catch((err) => {
@@ -181,6 +211,12 @@ export function registerAdministrativeAlertsJob() {
       console.error('[jobs] échec alertes administratives quotidiennes', err.message);
     });
   });
+  cron.schedule('*/15 * * * *', () => {
+    withTransaction(rappelsAgenda).catch((err) => {
+      // eslint-disable-next-line no-console
+      console.error('[jobs] échec rappels agenda', err.message);
+    });
+  });
 }
 
-export { runDailyChecks };
+export { runDailyChecks, rappelsAgenda };
