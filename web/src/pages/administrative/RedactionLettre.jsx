@@ -12,7 +12,9 @@ import { useToast } from '../../lib/toast.jsx';
 export default function RedactionLettre({ courrier, onChange, onLettreJointe }) {
   const { can } = useAuth();
   const toast = useToast();
-  const canUpdate = can('administrative', 'update');
+  // Lettre verrouillée pendant le circuit de signature et une fois signée.
+  const verrouillee = ['en_cours', 'signe'].includes(courrier.parapheur_statut);
+  const canUpdate = can('administrative', 'update') && !verrouillee;
   const [modeles, setModeles] = useState([]);
   const [representations, setRepresentations] = useState([]);
   const [signataires, setSignataires] = useState([]);
@@ -106,6 +108,7 @@ export default function RedactionLettre({ courrier, onChange, onLettreJointe }) 
           <FileSignature size={16} /> Lettre
         </h2>
         {modifie && <span className="text-xs text-hq-orange-dark">Modifications non enregistrées</span>}
+        {verrouillee && <span className="text-xs text-slate-400">{courrier.parapheur_statut === 'signe' ? 'Lettre signée : non modifiable' : 'En cours de signature : non modifiable'}</span>}
       </div>
 
       {canUpdate && (

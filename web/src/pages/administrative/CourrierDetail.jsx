@@ -8,6 +8,7 @@ import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
 import CircuitImputation from './CircuitImputation.jsx';
+import CircuitSignature from './CircuitSignature.jsx';
 import RedactionLettre from './RedactionLettre.jsx';
 import { COURRIER_STATUT, COURRIER_PRIORITE } from './statusMaps.js';
 
@@ -322,6 +323,16 @@ export default function CourrierDetail() {
         <section className="card mb-6 p-5">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Validation avant envoi</h2>
 
+          <div className="mb-4 border-b border-slate-100 pb-4">
+            <CircuitSignature
+              entityType="courrier"
+              entityId={id}
+              peutLancer={!!courrier.lettre_corps?.trim() && (!courrier.validation_statut || courrier.validation_statut === 'rejetee')}
+              raisonBlocage={courrier.validation_statut === 'en_attente' || courrier.validation_statut === 'validee' ? null : 'Rédigez la lettre ci-dessus pour pouvoir la faire viser et signer au parapheur.'}
+              onChange={() => { load(); setPiecesVersion((v) => v + 1); }}
+            />
+          </div>
+
           {(!courrier.validation_statut || courrier.validation_statut === 'rejetee') && (
             <div>
               {courrier.validation_statut === 'rejetee' && (
@@ -331,12 +342,12 @@ export default function CourrierDetail() {
                 </div>
               )}
               {canUpdate && (
-                <button className="btn-primary" onClick={soumettreValidation}>Soumettre pour validation</button>
+                <button className="btn-ghost" onClick={soumettreValidation}>Ou : validation simple par la Direction</button>
               )}
             </div>
           )}
 
-          {courrier.validation_statut === 'en_attente' && (
+          {courrier.validation_statut === 'en_attente' && courrier.parapheur_statut !== 'en_cours' && (
             <div>
               <p className="mb-3 text-sm text-slate-500">En attente de validation par la Direction.</p>
               {canValidate && (

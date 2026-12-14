@@ -8,6 +8,7 @@ import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
 import { NOTE_STATUT } from './statusMaps.js';
+import CircuitSignature from './CircuitSignature.jsx';
 
 export default function NoteDetail() {
   const { id } = useParams();
@@ -70,7 +71,7 @@ export default function NoteDetail() {
           </div>
           <p className="text-sm text-slate-500">{note.numero} · {new Date(note.date_note).toLocaleDateString('fr-FR')}</p>
         </div>
-        {note.statut === 'brouillon' && canUpdate && (
+        {note.statut === 'brouillon' && canUpdate && note.parapheur_statut !== 'en_cours' && (
           <button className="btn-primary" onClick={diffuser}>Diffuser</button>
         )}
       </header>
@@ -124,6 +125,13 @@ export default function NoteDetail() {
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Contenu</h2>
         <p className="whitespace-pre-line text-sm text-slate-600">{note.contenu}</p>
       </section>
+
+      {estPersonnel && (note.statut === 'brouillon' || note.parapheur_statut) && (
+        <section className="card mb-6 p-5">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-slate-400">Visa et signature</h2>
+          <CircuitSignature entityType="note" entityId={id} peutLancer={note.statut === 'brouillon'} onChange={load} />
+        </section>
+      )}
 
       <AttachmentsPanel moduleCode="administrative" entityType="note" entityId={id} canUpload={estPersonnel && note.statut === 'brouillon'} canDelete={estPersonnel && note.statut === 'brouillon'} />
     </div>

@@ -172,3 +172,17 @@ export const noteSchema = z.object({
     roles: z.array(z.string()).optional(),
   }).optional(),
 });
+
+// Parapheur : visas (facultatifs, dans l'ordre) puis une signature finale.
+export const parapheurSchema = z.object({
+  entity_type: z.enum(['courrier', 'note']),
+  entity_id: z.string().uuid(),
+  viseurs: z.array(z.string().uuid()).max(8).default([]),
+  signataire_id: z.string().uuid(),
+  message: z.string().trim().max(1000).optional().nullable(),
+});
+export const parapheurDecisionSchema = z.object({
+  decision: z.enum(['approuve', 'rejete']),
+  commentaire: z.string().trim().max(1000).optional().nullable(),
+});
+export const parapheurAnnulationSchema = z.object({ motif: z.string().trim().min(3).max(1000) });

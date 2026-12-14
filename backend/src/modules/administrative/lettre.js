@@ -1,4 +1,8 @@
-import { query } from '../../db/pool.js';
+import { randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { query, withTransaction } from '../../db/pool.js';
+import { UPLOAD_DIR, unlink } from '../attachments/storage.js';
 import { drawLetterhead, newDocument } from '../../lib/pdf/documentPdf.js';
 
 /** Champs utilisables dans un modèle de lettre, avec leur description. */
@@ -46,7 +50,43 @@ export async function chargerCourrierLettre(id, { representationId } = {}) {
     const { rows: ent } = await query('SELECT * FROM parametres_entreprise WHERE id = 1');
     entete = ent[0] || {};
   }
-  return { courrier: rows[0], entete };
+  // Signature électronique (parapheur signé) : signataire, date, code et visas.
+  const { rows: sig } = await query(
+    `SELECT p.code_verification, p.termine_le,
+            (SELECT u.full_name FROM administrative_parapheur_etapes e JOIN users u ON u.id = e.user_id
+              WHERE e.parapheur_id = p.id AND e.type = 'signature') AS signataire_nom,
+            (SELECT json_agg(json_build_object('nom', u.full_name, 'le', e.decide_le) ORDER BY e.ordre)
+               FROM administrative_parapheur_etapes e JOIN users u ON u.id = e.user_id
+              WHERE e.parapheur_id = p.id AND e.type = 'visa') AS visas
+       FROM administrative_parapheurs p
+      WHERE p.entity_type = 'courrier' AND p.entity_id = $1 AND p.statut = 'signe'`,
+    [id]
+  );
+  return { courrier: rows[0], entete, signature: sig[0] || null };
+}
+
+/** Génère le PDF de la lettre et le joint au courrier (catégorie « lettre »),
+ * en remplaçant la version précédente. Renvoie true si une version a été remplacée. */
+export async function joindreLettrePdf(courrierId, userId) {
+  const data = await chargerCourrierLettre(courrierId);
+  const pdf = await genererLettrePdf(data);
+  const nomFichier = `${randomUUID()}.pdf`;
+  await writeFile(join(UPLOAD_DIR, nomFichier), pdf);
+  const anciennes = await withTransaction(async (client) => {
+    const { rows: old } = await client.query(
+      `DELETE FROM pieces_jointes WHERE module_code = 'administrative' AND entity_type = 'courrier'
+         AND entity_id = $1 AND categorie = 'lettre' RETURNING chemin_stockage`,
+      [String(courrierId)]
+    );
+    await client.query(
+      `INSERT INTO pieces_jointes (module_code, entity_type, entity_id, nom_original, chemin_stockage, type_mime, taille_octets, uploaded_by, categorie)
+       VALUES ('administrative','courrier',$1,$2,$3,'application/pdf',$4,$5,'lettre')`,
+      [String(courrierId), `Lettre ${data.courrier.numero}${data.signature ? ' (signée)' : ''}.pdf`, nomFichier, pdf.length, userId]
+    );
+    return old;
+  });
+  await Promise.all(anciennes.map((o) => unlink(join(UPLOAD_DIR, o.chemin_stockage)).catch(() => {})));
+  return anciennes.length > 0;
 }
 
 /** Valeurs des champs {{...}} pour un courrier. `surcharges` : valeurs du
@@ -136,7 +176,7 @@ export async function genererAccusePdf(courrierId) {
 }
 
 /** Produit le PDF de la lettre (Buffer). */
-export function genererLettrePdf({ courrier, entete }) {
+export function genererLettrePdf({ courrier, entete, signature = null }) {
   return new Promise((resolve, reject) => {
     const doc = newDocument();
     const chunks = [];
@@ -144,7 +184,7 @@ export function genererLettrePdf({ courrier, entete }) {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const lieuDate = `${courrier.lettre_lieu ? `${courrier.lettre_lieu}, le` : 'Le'} ${dateLongue(new Date())}`;
+    const lieuDate = `${courrier.lettre_lieu ? `${courrier.lettre_lieu}, le` : 'Le'} ${dateLongue(signature?.termine_le || new Date())}`;
     drawLetterhead(doc, entete, { titre: '', numero: `N/Réf : ${courrier.numero}`, date: lieuDate });
 
     if (courrier.confidentiel) {
@@ -180,7 +220,23 @@ export function genererLettrePdf({ courrier, entete }) {
     if (courrier.lettre_signataire_titre) {
       doc.font('Helvetica-Bold').fontSize(11).text(courrier.lettre_signataire_titre, 300, sigY, { width: 245, align: 'center' });
     }
-    if (courrier.signataire_nom) {
+    if (signature) {
+      // Cachet de signature électronique à la place de la signature manuscrite.
+      const y = doc.y + 8;
+      doc.roundedRect(320, y, 205, 46, 4).lineWidth(0.8).strokeColor('#1e3a8a').stroke();
+      doc.font('Helvetica-Bold').fontSize(8).fillColor('#1e3a8a')
+        .text('SIGNÉ ÉLECTRONIQUEMENT', 320, y + 7, { width: 205, align: 'center' });
+      doc.font('Helvetica').fontSize(8)
+        .text(`le ${dateLongue(signature.termine_le)} à ${new Date(signature.termine_le).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`, 320, y + 19, { width: 205, align: 'center' })
+        .text(`Code de vérification : ${signature.code_verification}`, 320, y + 30, { width: 205, align: 'center' });
+      doc.fillColor('#000').strokeColor('#000');
+      doc.font('Helvetica').fontSize(11).text(signature.signataire_nom || courrier.signataire_nom || '', 300, y + 54, { width: 245, align: 'center' });
+      if (signature.visas?.length) {
+        doc.font('Helvetica').fontSize(8).fillColor('#64748b')
+          .text(`Visas : ${signature.visas.map((v) => `${v.nom} (${new Date(v.le).toLocaleDateString('fr-FR')})`).join(', ')}`, 50, doc.y + 18, { width: 495 });
+        doc.fillColor('#000');
+      }
+    } else if (courrier.signataire_nom) {
       doc.font('Helvetica').fontSize(11).text(courrier.signataire_nom, 300, doc.y + 55, { width: 245, align: 'center' });
     }
     doc.end();

@@ -40,6 +40,7 @@ import DocumentDetail from './pages/administrative/DocumentDetail.jsx';
 import Agenda from './pages/administrative/Agenda.jsx';
 import Notes from './pages/administrative/Notes.jsx';
 import NoteDetail from './pages/administrative/NoteDetail.jsx';
+import Parapheur from './pages/administrative/Parapheur.jsx';
 import RhLayout from './pages/rh/RhLayout.jsx';
 import RhApercu from './pages/rh/Apercu.jsx';
 import Employes from './pages/rh/Employes.jsx';
@@ -169,6 +170,7 @@ export default function App() {
               <Route path="attestations" element={<Attestations />} />
               <Route path="notes" element={<Notes />} />
               <Route path="notes/:id" element={<NoteDetail />} />
+              <Route path="parapheur" element={<Parapheur />} />
             </Route>
             <Route path="modules/rh" element={<RhLayout />}>
               <Route index element={<RhApercu />} />

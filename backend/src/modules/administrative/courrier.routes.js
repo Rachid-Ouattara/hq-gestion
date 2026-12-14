@@ -9,10 +9,9 @@ import { logAudit } from '../../middleware/audit.js';
 import { query, withTransaction } from '../../db/pool.js';
 import { notifyRole, notifyUser } from '../../lib/notifications.js';
 import { sendCourrierEmail } from '../../lib/mailer.js';
-import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
-import { UPLOAD_DIR, unlink } from '../attachments/storage.js';
-import { chargerCourrierLettre, genererAccusePdf, genererLettrePdf, remplirModele, variablesCourrier } from './lettre.js';
+import { UPLOAD_DIR } from '../attachments/storage.js';
+import { chargerCourrierLettre, genererAccusePdf, genererLettrePdf, joindreLettrePdf, remplirModele, variablesCourrier } from './lettre.js';
+import { circuitActif, verifierModifiable } from './parapheur.js';
 import {
   courrierSchema, courrierEnvoiSchema, courrierValidationDecisionSchema, courrierAssignationSchema,
   courrierImputationSchema, imputationTraitementSchema, lettreSchema,
@@ -258,7 +257,9 @@ router.get(
     const { rows } = await query(
       `SELECT c.*, a.libelle AS archive_libelle, u.full_name AS traite_par_nom, v.full_name AS valide_par_nom,
               ag.full_name AS assigne_a_nom, orig.numero AS reponse_a_numero, orig.objet AS reponse_a_objet,
-              cl.nom AS client_nom, cl.email AS client_email, ${JOURS_RETARD}
+              cl.nom AS client_nom, cl.email AS client_email, ${JOURS_RETARD},
+              (SELECT p.statut FROM administrative_parapheurs p WHERE p.entity_type = 'courrier' AND p.entity_id = c.id
+                ORDER BY p.created_at DESC LIMIT 1) AS parapheur_statut
          FROM administrative_courrier c
          LEFT JOIN administrative_archives a ON a.id = c.archive_id
          LEFT JOIN users u ON u.id = c.traite_par
@@ -344,6 +345,7 @@ router.patch(
     const parsed = courrierSchema.partial().safeParse(req.body);
     if (!parsed.success) throw badRequest('Champs invalides');
     const c = parsed.data;
+    if (c.objet !== undefined || c.correspondant !== undefined) await verifierModifiable({ query }, 'courrier', req.params.id);
     const { rows } = await query(
       `UPDATE administrative_courrier SET
          objet = COALESCE($2, objet), correspondant = COALESCE($3, correspondant),
@@ -473,6 +475,7 @@ router.post(
       if (!rows[0]) throw notFound('Courrier introuvable');
       if (rows[0].sens !== 'sortant') throw badRequest('Seul un courrier sortant peut être soumis à validation');
       if (rows[0].validation_statut === 'en_attente') throw badRequest('Ce courrier est déjà en attente de validation');
+      if (await circuitActif(client, 'courrier', rows[0].id)) throw badRequest('Ce courrier passe déjà par le parapheur');
 
       const { rows: updated } = await client.query(
         `UPDATE administrative_courrier SET validation_statut = 'en_attente', validation_commentaire = NULL, valide_par = NULL, updated_at = now()
@@ -509,6 +512,7 @@ router.post(
       const { rows } = await client.query('SELECT * FROM administrative_courrier WHERE id = $1 FOR UPDATE', [req.params.id]);
       if (!rows[0]) throw notFound('Courrier introuvable');
       if (rows[0].validation_statut !== 'en_attente') throw badRequest('Aucune demande de validation en attente pour ce courrier');
+      if (await circuitActif(client, 'courrier', rows[0].id)) throw badRequest('Ce courrier est dans le parapheur : la décision se prend à chaque étape du circuit');
 
       const { rows: updated } = await client.query(
         `UPDATE administrative_courrier SET validation_statut = $2, validation_commentaire = $3, valide_par = $4, updated_at = now()
@@ -669,6 +673,7 @@ router.patch(
   requirePermission('administrative', 'update'),
   asyncHandler(async (req, res) => {
     await chargerSortant(req.params.id);
+    await verifierModifiable({ query }, 'courrier', req.params.id);
     const parsed = lettreSchema.safeParse(req.body);
     if (!parsed.success) throw badRequest('Champs de la lettre invalides');
     const l = parsed.data;
@@ -708,28 +713,12 @@ router.post(
   asyncHandler(async (req, res) => {
     const data = await chargerSortant(req.params.id);
     if (!data.courrier.lettre_corps?.trim()) throw badRequest("La lettre n'est pas encore rédigée");
-    const pdf = await genererLettrePdf(data);
-    const nomFichier = `${randomUUID()}.pdf`;
-    await writeFile(join(UPLOAD_DIR, nomFichier), pdf);
-
-    const anciennes = await withTransaction(async (client) => {
-      const { rows: old } = await client.query(
-        `DELETE FROM pieces_jointes WHERE module_code = 'administrative' AND entity_type = 'courrier'
-           AND entity_id = $1 AND categorie = 'lettre' RETURNING chemin_stockage`,
-        [String(req.params.id)]
-      );
-      await client.query(
-        `INSERT INTO pieces_jointes (module_code, entity_type, entity_id, nom_original, chemin_stockage, type_mime, taille_octets, uploaded_by, categorie)
-         VALUES ('administrative','courrier',$1,$2,$3,'application/pdf',$4,$5,'lettre')`,
-        [String(req.params.id), `Lettre ${data.courrier.numero}.pdf`, nomFichier, pdf.length, req.user.id]
-      );
-      return old;
-    });
-    await Promise.all(anciennes.map((o) => unlink(join(UPLOAD_DIR, o.chemin_stockage)).catch(() => {})));
+    const remplacee = await joindreLettrePdf(req.params.id, req.user.id);
     await logAudit({ userId: req.user.id, action: 'update', moduleCode: 'administrative', entityType: 'courrier', entityId: req.params.id, details: { lettre_jointe: true }, ip: req.ip });
-    res.status(201).json({ jointe: true, remplacee: anciennes.length > 0 });
+    res.status(201).json({ jointe: true, remplacee });
   })
 );
+
 
 // ---- Circuit d'attribution (imputation) ----
 

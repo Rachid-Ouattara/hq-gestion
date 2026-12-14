@@ -5,6 +5,7 @@ import { logAudit } from '../../middleware/audit.js';
 import { query, withTransaction } from '../../db/pool.js';
 import { notifyUser } from '../../lib/notifications.js';
 import { noteSchema } from './administrative.schemas.js';
+import { circuitActif, verifierModifiable } from './parapheur.js';
 
 const router = Router();
 
@@ -142,7 +143,11 @@ router.get(
         [note.id]
       ));
     }
-    res.json({ ...note, lu_par_moi_le: moi[0]?.lu_le || null, destinataires_liste: destinataires });
+    const { rows: para } = await query(
+      `SELECT statut FROM administrative_parapheurs WHERE entity_type = 'note' AND entity_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [note.id]
+    );
+    res.json({ ...note, lu_par_moi_le: moi[0]?.lu_le || null, destinataires_liste: destinataires, parapheur_statut: para[0]?.statut || null });
   })
 );
 
@@ -176,6 +181,7 @@ router.patch(
     const parsed = noteSchema.partial().safeParse(req.body);
     if (!parsed.success) throw badRequest('Champs invalides');
     const n = parsed.data;
+    if (n.objet !== undefined || n.contenu !== undefined || n.date_note !== undefined) await verifierModifiable({ query }, 'note', req.params.id);
     const note = await withTransaction(async (client) => {
       const cibles = n.cibles ? normaliserCibles(n.cibles) : null;
       const ciblageModifie = cibles || typeof n.tout_le_personnel === 'boolean';
@@ -206,6 +212,9 @@ router.post(
       const { rows } = await client.query('SELECT * FROM administrative_notes WHERE id = $1 FOR UPDATE', [req.params.id]);
       if (!rows[0]) throw notFound('Note introuvable');
       if (rows[0].statut !== 'brouillon') throw badRequest('Seule une note en brouillon peut être diffusée');
+      if ((await circuitActif(client, 'note', rows[0].id))?.statut === 'en_cours') {
+        throw badRequest('Cette note est en cours de signature dans le parapheur : attendez la signature pour la diffuser');
+      }
 
       const destinataires = await resoudreDestinataires(client, rows[0]);
       if (destinataires.length === 0) {

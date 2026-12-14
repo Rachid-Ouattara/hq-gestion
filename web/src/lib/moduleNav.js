@@ -26,6 +26,7 @@ const NAV = {
         { to: 'modeles-lettres', label: 'Modèles de lettres' },
       ],
     },
+    { to: 'parapheur', label: 'Parapheur' },
     { to: 'archives', label: 'Classement & Archivage' },
     { to: 'documents', label: 'Documents administratifs' },
     { to: 'attestations', label: "Demandes d'attestation" },

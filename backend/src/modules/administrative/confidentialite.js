@@ -55,7 +55,10 @@ export function sqlImputeAMoi(user, params, alias = 'c') {
 export async function courrierLisible(user, id) {
   const { rows } = await query(
     `SELECT c.confidentiel, c.created_by, c.assigne_a,
-            EXISTS (SELECT 1 FROM administrative_courrier_imputations i WHERE i.courrier_id = c.id AND i.a_user_id = $2) AS impute_a_moi
+            (EXISTS (SELECT 1 FROM administrative_courrier_imputations i WHERE i.courrier_id = c.id AND i.a_user_id = $2)
+             OR EXISTS (SELECT 1 FROM administrative_parapheur_etapes e
+                          JOIN administrative_parapheurs p ON p.id = e.parapheur_id
+                         WHERE p.entity_type = 'courrier' AND p.entity_id = c.id AND e.user_id = $2)) AS impute_a_moi
        FROM administrative_courrier c WHERE c.id::text = $1`,
     [String(id), user.id]
   );
