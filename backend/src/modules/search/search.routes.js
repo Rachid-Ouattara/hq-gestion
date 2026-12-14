@@ -66,11 +66,12 @@ const CATEGORIES = [
     key: 'documents',
     label: 'Documents administratifs',
     moduleCode: 'administrative',
-    sql: `SELECT id, titre, type_document
-            FROM administrative_documents
-           WHERE titre ILIKE $1
-           ORDER BY titre LIMIT 5`,
-    toResult: (r) => ({ label: r.titre, sublabel: r.type_document, url: `/modules/administrative/documents/${r.id}` }),
+    sql: `SELECT d.id, d.titre, d.numero, COALESCE(t.libelle, d.type_document) AS type_libelle
+            FROM administrative_documents d
+            LEFT JOIN administrative_types_documents t ON t.code = d.type_document
+           WHERE d.titre ILIKE $1 OR d.numero ILIKE $1
+           ORDER BY d.titre LIMIT 5`,
+    toResult: (r) => ({ label: r.titre, sublabel: `${r.numero} · ${r.type_libelle}`, url: `/modules/administrative/documents/${r.id}` }),
   },
   {
     // Mêmes règles que la liste du courrier : le personnel administratif voit

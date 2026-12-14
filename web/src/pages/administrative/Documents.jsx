@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, Settings2 } from 'lucide-react';
 import { get, post } from '../../lib/api.js';
 import { uploadAttachments } from '../../lib/attachments.js';
 import { flattenTree } from '../../lib/tree.js';
@@ -9,9 +9,10 @@ import { useToast } from '../../lib/toast.jsx';
 import DataTable from '../../components/DataTable.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import SlideOver from '../../components/SlideOver.jsx';
-import { DOCUMENT_STATUT, DOCUMENT_TYPE_LABEL } from './statusMaps.js';
+import { DOCUMENT_STATUT } from './statusMaps.js';
+import { RattachementSelect, TypesDocuments, libelleRattachement, versRattachement } from './documentsCommun.jsx';
 
-const EMPTY_FORM = { type_document: 'contrat', titre: '', description: '', date_expiration: '', archive_id: '' };
+const EMPTY_FORM = { type_document: 'contrat', titre: '', description: '', date_expiration: '', archive_id: '', rattachement: '' };
 
 export default function Documents() {
   const { can } = useAuth();
@@ -29,6 +30,12 @@ export default function Documents() {
   const [archives, setArchives] = useState([]);
 
   const canCreate = can('administrative', 'create');
+  const canUpdate = can('administrative', 'update');
+  const [types, setTypes] = useState([]);
+  const [typesOpen, setTypesOpen] = useState(false);
+  const chargerTypes = () => get('/administrative/documents/types').then(setTypes).catch(() => {});
+  useEffect(() => { chargerTypes(); }, []);
+  const typesActifs = types.filter((t) => t.actif);
 
   const load = () => {
     setLoading(true);
@@ -46,7 +53,8 @@ export default function Documents() {
     setSubmitting(true);
     const aEnvoyer = fichiers;
     try {
-      const payload = { ...form, archive_id: form.archive_id || null };
+      const { rattachement, ...reste } = form;
+      const payload = { ...reste, archive_id: form.archive_id || null, ...versRattachement(rattachement) };
       const created = await post('/administrative/documents', payload);
       setForm(EMPTY_FORM);
       setFichiers([]);
@@ -70,7 +78,9 @@ export default function Documents() {
   const columns = [
     { key: 'numero', label: 'N°' },
     { key: 'titre', label: 'Titre' },
-    { key: 'type_document', label: 'Type', render: (d) => DOCUMENT_TYPE_LABEL[d.type_document] || d.type_document },
+    { key: 'type_document', label: 'Type', render: (d) => d.type_libelle || d.type_document },
+    { key: 'rattachement', label: 'Rattaché à', render: (d) => libelleRattachement(d) || '—' },
+    { key: 'version', label: 'Version', render: (d) => `v${d.version}` },
     { key: 'date_document', label: 'Date', render: (d) => new Date(d.date_document).toLocaleDateString('fr-FR') },
     { key: 'archive_libelle', label: 'Dossier', render: (d) => d.archive_libelle || '—' },
     { key: 'statut', label: 'Statut', render: (d) => <StatusBadge status={d.statut} map={DOCUMENT_STATUT} /> },
@@ -80,11 +90,18 @@ export default function Documents() {
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-500">{rows.length} document(s)</p>
-        {canCreate && (
-          <button className="btn-primary" onClick={() => setOpen(true)}>
-            <Plus size={18} /> Nouveau document
-          </button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {canUpdate && (
+            <button className="btn-ghost" onClick={() => setTypesOpen(true)}>
+              <Settings2 size={18} /> Types de documents
+            </button>
+          )}
+          {canCreate && (
+            <button className="btn-primary" onClick={() => setOpen(true)}>
+              <Plus size={18} /> Nouveau document
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="mb-4 flex flex-wrap gap-2">
@@ -101,7 +118,7 @@ export default function Documents() {
         </div>
         <select className="input w-auto" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
           <option value="">Tous les types</option>
-          {Object.entries(DOCUMENT_TYPE_LABEL).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+          {types.map((t) => <option key={t.code} value={t.code}>{t.libelle}</option>)}
         </select>
         <select className="input w-auto" value={statutFilter} onChange={(e) => setStatutFilter(e.target.value)}>
           <option value="">Tous les statuts</option>
@@ -111,14 +128,16 @@ export default function Documents() {
 
       <DataTable columns={columns} rows={rows} loading={loading} onRowClick={(r) => navigate(`/modules/administrative/documents/${r.id}`)} emptyLabel="Aucun document enregistré." />
 
+      <SlideOver open={typesOpen} onClose={() => setTypesOpen(false)} title="Types de documents">
+        <TypesDocuments onChange={chargerTypes} />
+      </SlideOver>
+
       <SlideOver open={open} onClose={() => setOpen(false)} title="Nouveau document">
         <div className="space-y-3">
           <div>
             <label className="label">Type</label>
             <select className="input" value={form.type_document} onChange={(e) => setForm({ ...form, type_document: e.target.value })}>
-              {Object.entries(DOCUMENT_TYPE_LABEL).map(([code, label]) => (
-                <option key={code} value={code}>{label}</option>
-              ))}
+              {typesActifs.map((t) => <option key={t.code} value={t.code}>{t.libelle}</option>)}
             </select>
           </div>
           <div>
@@ -128,6 +147,10 @@ export default function Documents() {
           <div>
             <label className="label">Description</label>
             <textarea className="input" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+          </div>
+          <div>
+            <label className="label">Rattaché à (optionnel)</label>
+            <RattachementSelect value={form.rattachement} onChange={(v) => setForm({ ...form, rattachement: v })} />
           </div>
           <div>
             <label className="label">Date d'expiration (optionnel)</label>

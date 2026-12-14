@@ -8,7 +8,9 @@ import { useAuth } from '../../lib/auth.jsx';
 import { useToast } from '../../lib/toast.jsx';
 import StatusBadge from '../../components/StatusBadge.jsx';
 import AttachmentsPanel from '../../components/AttachmentsPanel.jsx';
-import { DOCUMENT_STATUT, DOCUMENT_TYPE_LABEL } from './statusMaps.js';
+import { DOCUMENT_STATUT } from './statusMaps.js';
+import VersionsDocument from './VersionsDocument.jsx';
+import { RattachementSelect, depuisDocument, libelleRattachement, versRattachement } from './documentsCommun.jsx';
 
 export default function DocumentDetail() {
   const { id } = useParams();
@@ -24,9 +26,20 @@ export default function DocumentDetail() {
   const [classementEnCours, setClassementEnCours] = useState(false);
 
   const canUpdate = can('administrative', 'update');
+  const [rattachement, setRattachement] = useState('');
+  const [piecesVersion, setPiecesVersion] = useState(0);
+  const enregistrerRattachement = async () => {
+    try {
+      await patch(`/administrative/documents/${id}`, versRattachement(rattachement));
+      toast.success('Rattachement enregistré');
+      load();
+    } catch (e) {
+      toast.error(e.message);
+    }
+  };
 
   const load = useCallback(() => {
-    get(`/administrative/documents/${id}`).then((d) => { setDoc(d); setClassementSelection(d.archive_id || ''); }).catch((e) => setError(e.message));
+    get(`/administrative/documents/${id}`).then((d) => { setDoc(d); setClassementSelection(d.archive_id || ''); setRattachement(depuisDocument(d)); }).catch((e) => setError(e.message));
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
@@ -75,7 +88,7 @@ export default function DocumentDetail() {
             <h1 className="text-2xl font-semibold text-hq-blue">{doc.titre}</h1>
             <StatusBadge status={doc.statut} map={DOCUMENT_STATUT} />
           </div>
-          <p className="text-sm text-slate-500">{doc.numero} · {DOCUMENT_TYPE_LABEL[doc.type_document] || doc.type_document}</p>
+          <p className="text-sm text-slate-500">{doc.numero} · {doc.type_libelle || doc.type_document} · version {doc.version}</p>
         </div>
       </header>
 
@@ -89,6 +102,19 @@ export default function DocumentDetail() {
           {doc.archive_libelle && (
             <div><dt className="text-slate-400">Dossier d'archive</dt><dd className="text-slate-700">{doc.archive_libelle}</dd></div>
           )}
+          <div className="col-span-2">
+            <dt className="text-slate-400">Rattaché à</dt>
+            {canUpdate ? (
+              <dd className="mt-1 flex flex-wrap gap-2">
+                <div className="min-w-[16rem] flex-1"><RattachementSelect value={rattachement} onChange={setRattachement} /></div>
+                {rattachement !== depuisDocument(doc) && (
+                  <button className="btn-ghost !py-1.5 text-xs" onClick={enregistrerRattachement}>Enregistrer</button>
+                )}
+              </dd>
+            ) : (
+              <dd className="text-slate-700">{libelleRattachement(doc) || '—'}</dd>
+            )}
+          </div>
         </dl>
         {doc.description && <p className="mt-3 text-sm text-slate-600">{doc.description}</p>}
       </section>
@@ -133,7 +159,9 @@ export default function DocumentDetail() {
         </section>
       )}
 
-      <AttachmentsPanel moduleCode="administrative" entityType="document" entityId={id} canDelete />
+      <AttachmentsPanel key={piecesVersion} moduleCode="administrative" entityType="document" entityId={id} canDelete={canUpdate} />
+
+      <VersionsDocument doc={doc} onChange={() => { load(); setPiecesVersion((v) => v + 1); }} />
     </div>
   );
 }

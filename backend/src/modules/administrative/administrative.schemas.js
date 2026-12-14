@@ -119,13 +119,27 @@ export const courrierValidationDecisionSchema = z.object({
   commentaire: optionalText,
 });
 
+const uuidOuVide = z.preprocess((v) => (v === '' ? null : v), z.string().uuid().optional().nullable());
 export const documentSchema = z.object({
-  type_document: z.enum(['contrat', 'certificat', 'proces_verbal', 'attestation', 'autre']),
+  // Code d'un type de administrative_types_documents (vérifié en base).
+  type_document: z.string().trim().min(1).max(40),
   titre: z.string().trim().min(2),
   description: optionalText,
   date_document: z.string().optional(),
   date_expiration: z.string().optional().nullable(),
   archive_id: z.string().uuid().optional().nullable(),
+  employe_id: uuidOuVide,
+  client_id: uuidOuVide,
+  fournisseur_id: uuidOuVide,
+});
+export const typeDocumentSchema = z.object({
+  libelle: z.string().trim().min(2).max(60),
+  ordre: z.coerce.number().int().min(0).max(10000).optional(),
+});
+export const documentVersionSchema = z.object({
+  date_document: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable().or(z.literal('').transform(() => null)),
+  date_expiration: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable().or(z.literal('').transform(() => null)),
+  commentaire: z.string().trim().max(500).optional().nullable(),
 });
 
 export const agendaSchema = z.object({
